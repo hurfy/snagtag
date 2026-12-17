@@ -6,6 +6,7 @@ from typing import Any
 import bpy
 
 from ..core import Author, Entry, Perspective, Snag, SnagCopy, SnagError, Status, Stroke, Viewpoint
+from ..core.view import Matrix4
 from .data import SceneSnagsData, SnagData, SnagObjectData, SnagViewData
 
 
@@ -84,17 +85,61 @@ class SnagStore:
 		if viewpoint is not None:
 			self._write_viewpoint(data.viewpoint, viewpoint)
 
-		for stroke in strokes:
-			item = data.strokes.add()
-			item.thickness = stroke.thickness
-
-			for point in stroke.points:
-				item.points.add().co = point
-
-		if anchor is not None:
-			self._link(data.anchor, anchor)
-
+		self._write_drawing(data, strokes, anchor)
 		return self._snag(scene, data)
+
+	def relocate(
+		self,
+		number: int,
+		viewpoint: Viewpoint,
+		strokes: Sequence[Stroke],
+		anchor: bpy.types.Object | None,
+		objects: Sequence[bpy.types.Object],
+	) -> Snag:
+		"""Replace the drawing of snag ``number``: its viewpoint, strokes, anchor and covered objects.
+
+		Parameters
+		----------
+		number : int
+			The snag.
+		viewpoint : Viewpoint
+			The view to see the drawing from.
+		strokes : sequence of Stroke
+			The drawing, in the local coordinates of ``anchor``, world coordinates without one.
+		anchor : bpy.types.Object or None
+			The object the snag moves with from now on.
+		objects : sequence of bpy.types.Object
+			The objects the snag covers from now on.
+		"""
+
+		scene, data = self._find(number)
+		data.viewpoint.local_view.clear()
+		self._write_viewpoint(data.viewpoint, viewpoint)
+
+		data.objects.clear()
+
+		for obj in objects:
+			self._link(data.objects.add(), obj)
+
+		data.strokes.clear()
+		data.anchor.object = None
+		data.anchor.name = ""
+		self._write_drawing(data, strokes, anchor)
+		return self._snag(scene, data)
+
+	def remember_places(self, moved: set[str] | None = None) -> None:
+		"""Keep where the anchors in their scenes are now, for the snag to stay there if the anchor is removed.
+
+		Parameters
+		----------
+		moved : set of str, optional
+			The names of the objects that moved; every anchor when not given.
+		"""
+
+		for scene in self._scenes():
+			for data in self._data(scene).snags:
+				if moved is None or data.anchor.name in moved:
+					self._remember(scene, data.anchor)
 
 	def snags(self, scene: bpy.types.Scene) -> list[Snag]:
 		"""Return the snags of ``scene`` in number order."""
@@ -122,9 +167,10 @@ class SnagStore:
 	def save(self, snag: Snag) -> None:
 		"""Write the status, title and new thread entries of ``snag`` back to the scene data."""
 
-		_, data = self._find(snag.number)
+		scene, data = self._find(snag.number)
 		data.title = snag.title
 		data.status = snag.status.value
+		self._remember(scene, data.anchor)
 
 		for ref in data.objects:
 			if ref.object is not None:
@@ -166,10 +212,39 @@ class SnagStore:
 
 		return found[0]
 
+	@classmethod
+	def _write_drawing(cls, data: SnagData, strokes: Sequence[Stroke], anchor: bpy.types.Object | None) -> None:
+		for stroke in strokes:
+			item = data.strokes.add()
+			item.thickness = stroke.thickness
+
+			for point in stroke.points:
+				item.points.add().co = point
+
+		if anchor is not None:
+			cls._link(data.anchor, anchor)
+
 	@staticmethod
 	def _link(ref: SnagObjectData, obj: bpy.types.Object) -> None:
 		ref.object = obj
 		ref.name = obj.name
+		ref.matrix = SnagStore._world_matrix(obj)
+
+	@staticmethod
+	def _remember(scene: bpy.types.Scene, ref: SnagObjectData) -> None:
+		if ref.object is not None and SnagStore._in_scene(scene, ref.object):
+			ref.matrix = SnagStore._world_matrix(ref.object)
+
+	@staticmethod
+	def _in_scene(scene: bpy.types.Scene, obj: bpy.types.Object) -> bool:
+		# fake-bpy-module 5.1 does not type SceneObjects as a collection
+		objects: Any = scene.objects
+		return bool(objects.get(obj.name) == obj)
+
+	@staticmethod
+	def _world_matrix(obj: bpy.types.Object) -> Matrix4:
+		matrix = obj.matrix_world
+		return tuple(matrix[row][column] for row in range(4) for column in range(4))
 
 	@classmethod
 	def _write_viewpoint(cls, data: SnagViewData, viewpoint: Viewpoint) -> None:
@@ -215,7 +290,20 @@ class SnagStore:
 			viewpoint=SnagStore._viewpoint(data.viewpoint) if data.viewpoint.drawn else None,
 			strokes=[SnagStore._stroke(stroke.thickness, stroke.points) for stroke in data.strokes],
 			anchor=SnagStore._name(data.anchor) if data.anchor.name else None,
+			orphan=SnagStore._orphan(scene, data.anchor),
+			anchor_matrix=SnagStore._anchor_matrix(data.anchor),
 		)
+
+	@staticmethod
+	def _orphan(scene: bpy.types.Scene, ref: SnagObjectData) -> bool:
+		return bool(ref.name) and (ref.object is None or not SnagStore._in_scene(scene, ref.object))
+
+	@staticmethod
+	def _anchor_matrix(ref: SnagObjectData) -> Matrix4 | None:
+		if ref.object is not None:
+			return SnagStore._world_matrix(ref.object)
+
+		return tuple(ref.matrix) if ref.name else None
 
 	@staticmethod
 	def _name(ref: SnagObjectData) -> str:

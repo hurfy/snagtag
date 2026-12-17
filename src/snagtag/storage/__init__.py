@@ -11,18 +11,38 @@ __all__ = ["SnagStore", "register", "unregister"]
 
 
 @persistent
+def _remember_places_before_save(*_args: object) -> None:
+	SnagStore().remember_places()
+
+
+@persistent
+def _remember_places_after_move(_scene: bpy.types.Scene, depsgraph: bpy.types.Depsgraph) -> None:
+	# Only object transforms: the matrix written here updates the scene, which must not start another round
+	moved = {
+		update.id.name
+		for update in depsgraph.updates
+		if update.is_updated_transform and isinstance(update.id, bpy.types.Object)
+	}
+
+	if moved:
+		SnagStore().remember_places(moved)
+
+
+@persistent
 def _write_copy_after_save(filepath: str, *_args: object) -> None:
 	# Save Copy passes the copy's path while bpy.data.filepath stays the open file's
 	SnagStore().write_copy(filepath)
 
 
 def register() -> None:
-	"""Register the scene data and the copy written on save."""
+	"""Register the scene data, the places kept for orphans and the copy written on save."""
 
 	for cls in CLASSES:
 		bpy.utils.register_class(cls)
 
 	bpy.types.Scene.snagtag = PointerProperty(type=SceneSnagsData)  # type: ignore[attr-defined]
+	bpy.app.handlers.save_pre.append(_remember_places_before_save)
+	bpy.app.handlers.depsgraph_update_post.append(_remember_places_after_move)
 	bpy.app.handlers.save_post.append(_write_copy_after_save)
 
 
@@ -30,6 +50,8 @@ def unregister() -> None:
 	"""Undo ``register``; the scene data stays in the files."""
 
 	bpy.app.handlers.save_post.remove(_write_copy_after_save)
+	bpy.app.handlers.depsgraph_update_post.remove(_remember_places_after_move)
+	bpy.app.handlers.save_pre.remove(_remember_places_before_save)
 	del bpy.types.Scene.snagtag  # type: ignore[attr-defined]
 
 	for cls in reversed(CLASSES):

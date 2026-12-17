@@ -7,7 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, ClassVar
 
-from .view import Stroke, Viewpoint
+from .view import Matrix4, Stroke, Viewpoint
 
 
 class SnagError(Exception):
@@ -110,6 +110,10 @@ class Snag:
 		The drawing, in the anchor's local coordinates, or world coordinates without an anchor.
 	anchor : str or None
 		Name of the object the snag moves with; None when the strokes cover no object.
+	orphan : bool
+		The anchor is gone from the scene; the snag stays where it last was.
+	anchor_matrix : tuple of float or None
+		The anchor's world matrix row by row, where it is now or last was; not part of the copy.
 	"""
 
 	_SETTERS: ClassVar[dict[Status, Author]] = {
@@ -129,12 +133,20 @@ class Snag:
 	viewpoint: Viewpoint | None = None
 	strokes: list[Stroke] = field(default_factory=list)
 	anchor: str | None = None
+	orphan: bool = False
+	anchor_matrix: Matrix4 | None = field(default=None, compare=False, repr=False)
 
 	@property
 	def name(self) -> str:
 		"""The readable id, ``S<number>``."""
 
 		return f"S{self.number}"
+
+	@property
+	def headline(self) -> str:
+		"""The number and title, as the list and the label show them."""
+
+		return f"{self.number} {self.title}".rstrip()
 
 	def change(self, author: Author, time: str, status: Status | None = None, message: str = "") -> None:
 		"""Change the status and add a message as one thread entry.
@@ -159,7 +171,7 @@ class Snag:
 		if status is None and not message:
 			raise SnagError("Nothing to change: pass status, message or both")
 
-		self._check(author, status)
+		self.check(author, status)
 
 		if status == self.status:
 			status = None
@@ -172,7 +184,15 @@ class Snag:
 
 		self.thread.append(Entry(author, time, message, status))
 
-	def _check(self, author: Author, status: Status | None) -> None:
+	def check(self, author: Author, status: Status | None = None) -> None:
+		"""Refuse when ``author`` may not touch this snag or set ``status``.
+
+		Raises
+		------
+		SnagError
+			Saying who may do it instead.
+		"""
+
 		if author is Author.AGENT and self.status is Status.CLOSED:
 			raise SnagError(f"{self.name} is closed: only the user closes or reopens a snag")
 
@@ -204,6 +224,7 @@ class Snag:
 			"viewpoint": self.viewpoint.to_dict() if self.viewpoint else None,
 			"strokes": [stroke.to_dict() for stroke in self.strokes],
 			"anchor": self.anchor,
+			"orphan": self.orphan,
 		}
 
 	@classmethod
@@ -222,6 +243,7 @@ class Snag:
 			viewpoint=Viewpoint.from_dict(viewpoint) if viewpoint else None,
 			strokes=[Stroke.from_dict(stroke) for stroke in data.get("strokes", [])],
 			anchor=data.get("anchor"),
+			orphan=data.get("orphan", False),
 		)
 
 

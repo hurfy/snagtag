@@ -23,3 +23,10 @@ class StatusPalette:
 		"""Return the RGBA colour of ``status``, display values from 0 to 1."""
 
 		return cls._COLOURS[status]
+
+	@staticmethod
+	def faded(colour: Colour, opacity: float) -> Colour:
+		"""Return ``colour`` with its alpha scaled by ``opacity`` from 0 to 1."""
+
+		red, green, blue, alpha = colour
+		return red, green, blue, alpha * opacity

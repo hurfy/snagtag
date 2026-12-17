@@ -26,24 +26,26 @@ def __getattr__(name: str) -> Any:
 
 
 def register() -> None:
-	"""Register the scene data, the Snag tool and the overlay, and make the API importable as ``snagtag``."""
+	"""Register the scene data, the Snag tool, the overlay and the panel, and make the API importable as ``snagtag``."""
 
-	from . import drawing, storage, viewport
+	from . import drawing, panel, storage, viewport
 
 	storage.register()
 	drawing.register()
 	viewport.register()
+	panel.register()
 	sys.modules.setdefault(_ALIAS, sys.modules[__name__])
 
 
 def unregister() -> None:
 	"""Unregister what ``register`` added."""
 
-	from . import drawing, storage, viewport
+	from . import drawing, panel, storage, viewport
 
 	if __name__ != _ALIAS and sys.modules.get(_ALIAS) is sys.modules[__name__]:
 		del sys.modules[_ALIAS]
 
+	panel.unregister()
 	viewport.unregister()
 	drawing.unregister()
 	storage.unregister()

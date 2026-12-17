@@ -26,9 +26,10 @@ class SnagEntryData(bpy.types.PropertyGroup):
 
 
 class SnagObjectData(bpy.types.PropertyGroup):
-	"""An object the snag covers; ``name`` keeps its last known name for when it is deleted."""
+	"""An object the snag covers; ``name`` and ``matrix`` keep its last known name and place for when it is gone."""
 
 	object: PointerProperty(type=bpy.types.Object)  # type: ignore[valid-type]
+	matrix: FloatVectorProperty(size=16)  # type: ignore[valid-type]
 
 
 class SnagPointData(bpy.types.PropertyGroup):

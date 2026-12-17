@@ -35,8 +35,11 @@ Every status change is a thread entry.
 ## Drawing a snag
 
 - The Snagtag tool sits in the viewport toolbar right above Annotate.
-- The user draws from the current view: dots, arrows, circles, anything. All strokes go into one snag until Enter.
-- Enter ends the snag and opens a field for its title. A snag without a title is kept. Escape drops the whole snag.
+- The user draws from the current view: dots, arrows, circles, anything. The strokes drawn from one view make one
+  snag.
+- Moving the view away keeps the snag without a title, with the view of its first stroke; the next stroke starts a
+  new snag. Enter keeps the snag and opens a field for its title. Escape drops the whole snag.
+- Strokes, dots and badges are drawn smooth, with soft edges, at any thickness.
 - Each stroke is projected onto the surface under it, or onto the depth of the 3D cursor where there is none. The
   snag remembers the objects its strokes cover.
 - The tool header has the stroke thickness and stroke smoothing; there is no colour picker and no placement mode.
@@ -47,7 +50,8 @@ Every status change is a thread entry.
 
 - While the view matches a snag's viewpoint, the snag's strokes and label are shown.
 - Any navigation away from the viewpoint fades the drawings out, and every snag shows as a badge: an outline circle
-  with the snag number (`S1`, `S2`, ...) at the centre of its drawing on the surface.
+  with the snag number (`1`, `2`, ...) at the centre of its drawing on the surface. The user sees snag numbers
+  without a prefix everywhere; only the agent API names snags `S1`, `S2`, ...
 - The badge outline has the status colour: `open` blue, `wip` yellow, `question` orange, `waiting` green. A
   `waiting` badge is dashed, the rest are solid. Closed snags are not drawn.
 - Hovering a badge shows the title; clicking it moves the view smoothly to the snag's viewpoint. A snag drawn in
@@ -59,8 +63,11 @@ Every status change is a thread entry.
 
 A Snagtag panel in the Scene tab of the Properties editor:
 
-- the list of the scene's snags with a status filter (closed ones only in the archive filter);
+- the list of the scene's snags, a row a number and a title, with a status filter (closed ones only in the archive
+  filter);
 - clicking a row moves the viewport to the snag;
+- the right-click menu of a row offers the snag's answers: close, return to `open`, delete; the Delete key over the
+  list deletes the chosen snag;
 - the selected snag's title (editable), thread and a field for a short message;
 - buttons to close, return to `open` and delete.
 

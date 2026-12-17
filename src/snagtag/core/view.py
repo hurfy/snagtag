@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any
 
@@ -19,6 +19,28 @@ class Perspective(StrEnum):
 	PERSP = "persp"
 	ORTHO = "ortho"
 	CAMERA = "camera"
+
+
+@dataclass(frozen=True)
+class ViewPose:
+	"""What a viewport's view is made of while it moves.
+
+	Attributes
+	----------
+	location : tuple of float
+		The point the view orbits around.
+	rotation : tuple of float
+		The view rotation, quaternion ``w, x, y, z``.
+	distance : float
+		From the orbit point to the eye.
+	lens : float
+		The viewport lens in millimetres.
+	"""
+
+	location: Vector3
+	rotation: Quaternion
+	distance: float
+	lens: float
 
 
 @dataclass(frozen=True)
@@ -66,7 +88,10 @@ class Viewpoint:
 		if self.perspective is Perspective.CAMERA:
 			return self._close(self.view_matrix, other.view_matrix, self._TOLERANCE)
 
-		turn = abs(sum(a * b for a, b in zip(self.rotation, other.rotation, strict=True)))
+		# Blender keeps the turn in single precision, a little off unit length: compare the directions only.
+		dot = sum(a * b for a, b in zip(self.rotation, other.rotation, strict=True))
+		lengths = math.sqrt(sum(a * a for a in self.rotation) * sum(b * b for b in other.rotation))
+		turn = abs(dot) / lengths if lengths else 0.0
 		reach = self._TOLERANCE * max(1.0, self.distance)
 
 		return (
@@ -75,6 +100,25 @@ class Viewpoint:
 			and math.isclose(self.distance, other.distance, rel_tol=self._TOLERANCE)
 			and math.isclose(self.lens, other.lens, rel_tol=self._TOLERANCE)
 		)
+
+	@property
+	def pose(self) -> ViewPose:
+		"""The orbit point, rotation, distance and lens of the view."""
+
+		return ViewPose(self.location, self.rotation, self.distance, self.lens)
+
+	def moved(self, offset: Vector3) -> Viewpoint:
+		"""Return the viewpoint carried by ``offset`` in world coordinates, as it would see the scene moved by it."""
+
+		dx, dy, dz = offset
+		x, y, z = self.location
+		matrix = list(self.view_matrix)
+
+		for row in range(4):
+			start = row * 4
+			matrix[start + 3] -= matrix[start] * dx + matrix[start + 1] * dy + matrix[start + 2] * dz
+
+		return replace(self, location=(x + dx, y + dy, z + dz), view_matrix=tuple(matrix))
 
 	def to_dict(self) -> dict[str, Any]:
 		"""Return the viewpoint as plain JSON data."""

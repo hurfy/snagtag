@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from snagtag.core import Perspective, Snag, Stroke, Viewpoint
+from snagtag.core import Perspective, Snag, Stroke, Viewpoint, ViewPose
 
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 
@@ -23,6 +23,12 @@ def test_a_viewpoint_matches_itself_and_the_same_turn_written_with_the_other_sig
 
 	assert FRONT.matches(FRONT)
 	assert FRONT.matches(flipped)
+
+
+def test_a_viewpoint_matches_itself_when_blender_kept_its_turn_a_little_short_of_unit_length() -> None:
+	short = replace(FRONT, rotation=(0.6176912188529968, 0.695016622543335, 0.031808361411094666, -0.3666026294231415))
+
+	assert short.matches(short)
 
 
 def test_a_resized_viewport_still_matches() -> None:
@@ -78,3 +84,19 @@ def test_a_snag_from_an_older_copy_has_no_drawing() -> None:
 		del data[key]
 
 	assert Snag.from_dict(data) == Snag(1, "Gap", "Scene")
+
+
+def test_a_moved_viewpoint_sees_the_moved_scene_as_before() -> None:
+	# A view from 10 m above the origin, looking down
+	above = replace(FRONT, location=(0.0, 0.0, 0.0), view_matrix=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -10, 0, 0, 0, 1))
+
+	moved = above.moved((3.0, -1.0, 2.0))
+
+	assert moved.location == (3.0, -1.0, 2.0)
+	assert moved.view_matrix == (1, 0, 0, -3, 0, 1, 0, 1, 0, 0, 1, -12, 0, 0, 0, 1)
+	assert moved.window_matrix == above.window_matrix
+	assert moved.rotation == above.rotation
+
+
+def test_a_viewpoint_gives_the_pose_of_the_view() -> None:
+	assert FRONT.pose == ViewPose((1.0, 2.0, 0.5), (0.7071068, 0.7071068, 0.0, 0.0), 8.0, 50.0)

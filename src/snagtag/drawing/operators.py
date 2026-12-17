@@ -1,20 +1,19 @@
-"""The Snag tool's operators: a stroke per drag, Enter keeps the snag and asks its title, Escape drops it."""
+"""The Snag tool's operators: a stroke per drag; moving the view or Enter keeps the snag, Escape drops it."""
 
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
 import bpy
-from bpy.props import FloatProperty, StringProperty
+from bpy.props import FloatProperty, IntProperty, StringProperty
 from mathutils import Vector
 
-from ..core import HandStroke, SnagNumber, Status, Viewpoint
+from ..core import HandStroke, Status, Viewpoint
+from ..result import Result
 from ..storage import SnagStore
-from ..viewport import ViewpointReader
+from ..viewport import SnagOverlay, ViewpointReader
 from ..viewport.painter import StrokePainter
 from ..viewport.palette import StatusPalette
 from .eraser import EraserBrush
 from .pending import PendingSnag
-
-type Result = set[Literal["RUNNING_MODAL", "CANCELLED", "FINISHED", "PASS_THROUGH", "INTERFACE"]]
 
 
 class ViewportOperator:
@@ -39,7 +38,7 @@ class ViewportOperator:
 
 
 class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
-	"""Draw a stroke of the snag; the next strokes go into it until Enter, Escape drops it."""
+	"""Draw a stroke of the snag; strokes from one view make one snag, Enter names it, Escape drops it."""
 
 	bl_idname = "snagtag.draw"
 	bl_label = "Draw Snag Stroke"
@@ -100,8 +99,10 @@ class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
 	def _add(self, context: bpy.types.Context) -> None:
 		scene = context.scene
 		assert scene is not None
-		PendingSnag.drawing(scene).add_stroke(self.viewpoint(context), self._hand.points, self.thickness)
-		self.hint(context, PendingSnag.HINT)
+		viewpoint = self.viewpoint(context)
+		PendingSnag.add_stroke(scene, self._region.as_pointer(), viewpoint, self._hand.points, self.thickness)
+		self.hint(context, PendingSnag.HINT if PendingSnag.active() else None)
+		SnagOverlay.redraw()
 
 	def _end(self) -> None:
 		space: Any = bpy.types.SpaceView3D
@@ -174,9 +175,7 @@ class SNAGTAG_OT_erase(ViewportOperator, bpy.types.Operator):
 		return {"RUNNING_MODAL"}
 
 	def _erase(self, context: bpy.types.Context) -> None:
-		scene = context.scene
-		assert scene is not None
-		PendingSnag.drawing(scene).erase(self.viewpoint(context), (self._cursor.x, self._cursor.y), self.radius)
+		PendingSnag.erase(self.viewpoint(context), (self._cursor.x, self._cursor.y), self.radius)
 
 	def _pixel(self, event: bpy.types.Event) -> Vector:
 		return Vector((event.mouse_x - self._region.x, event.mouse_y - self._region.y))
@@ -206,26 +205,24 @@ class SNAGTAG_OT_undo_stroke(bpy.types.Operator):
 
 
 class SNAGTAG_OT_finish(ViewportOperator, bpy.types.Operator):
-	"""Keep the snag being drawn, with this view as its viewpoint, and ask its title."""
+	"""Keep the snag being drawn, with the view of its first stroke, and ask its title."""
 
 	bl_idname = "snagtag.finish"
 	bl_label = "Finish Snag"
-	bl_options = {"UNDO"}  # noqa: RUF012 - fake-bpy-module declares it on instances
 
 	@classmethod
 	def poll(cls, context: bpy.types.Context) -> bool:
 		return cls.in_viewport(context) and PendingSnag.active()
 
 	def execute(self, context: bpy.types.Context) -> Result:
-		drawing = PendingSnag.take()
+		snag = PendingSnag.keep()
 		self.hint(context, None)
 
-		if drawing is None:
+		if snag is None:
 			return {"CANCELLED"}
 
-		snag = drawing.finish(self.viewpoint(context), "")
 		operators: Any = bpy.ops
-		operators.snagtag.title("INVOKE_DEFAULT", snag=snag.name)
+		operators.snagtag.title("INVOKE_DEFAULT", snag=snag.number)
 		return {"FINISHED"}
 
 
@@ -256,12 +253,12 @@ class SNAGTAG_OT_title(bpy.types.Operator):
 	bl_label = "Snag Title"
 	bl_options = {"INTERNAL", "UNDO"}  # noqa: RUF012 - fake-bpy-module declares it on instances
 
-	snag: StringProperty(options={"HIDDEN", "SKIP_SAVE"})  # type: ignore[valid-type]
+	snag: IntProperty(options={"HIDDEN", "SKIP_SAVE"})  # type: ignore[valid-type]
 	title: StringProperty(name="Title", options={"SKIP_SAVE"})  # type: ignore[valid-type]
 
 	def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
 		manager: Any = context.window_manager
-		result: Result = manager.invoke_props_dialog(self, title=f"{self.snag} title", confirm_text="Save")
+		result: Result = manager.invoke_props_dialog(self, title=f"Title of snag {self.snag}", confirm_text="Save")
 		return result
 
 	def draw(self, context: bpy.types.Context) -> None:
@@ -272,7 +269,7 @@ class SNAGTAG_OT_title(bpy.types.Operator):
 
 	def execute(self, context: bpy.types.Context) -> Result:
 		store = SnagStore()
-		snag = store.load(SnagNumber.parse(self.snag))
+		snag = store.load(self.snag)
 		snag.title = self.title.strip()
 		store.save(snag)
 		return {"FINISHED"}

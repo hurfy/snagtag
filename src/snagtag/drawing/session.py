@@ -1,4 +1,4 @@
-"""One snag being drawn: its strokes until Enter makes the snag."""
+"""One snag being drawn: its strokes until it is kept as a snag."""
 
 from collections import Counter
 from collections.abc import Sequence

@@ -1,11 +1,9 @@
 """Where a snag's drawing is in the scene now: the strokes follow the anchor wherever it went."""
 
-from typing import Any
-
-import bpy
 from mathutils import Matrix, Vector
 
 from ..core import Snag
+from .geometry import ViewGeometry
 
 
 class SnagPlacement:
@@ -14,15 +12,13 @@ class SnagPlacement:
 	Parameters
 	----------
 	snag : Snag
-		Its strokes are in the local coordinates of its anchor, or in world coordinates without one.
+		Its strokes are in the local coordinates of its anchor, or in world coordinates without one;
+		its anchor matrix says where the anchor is.
 	"""
 
 	def __init__(self, snag: Snag) -> None:
-		# fake-bpy-module 5.1 does not type BlendDataObjects as a collection
-		objects: Any = bpy.data.objects
-		anchor = objects.get(snag.anchor) if snag.anchor else None
-
-		self._to_world: Matrix = anchor.matrix_world.copy() if anchor else Matrix.Identity(4)
+		matrix = snag.anchor_matrix
+		self._to_world = ViewGeometry.matrix(matrix) if matrix is not None else Matrix.Identity(4)
 		self._snag = snag
 
 	def strokes(self) -> list[tuple[list[Vector], float]]:

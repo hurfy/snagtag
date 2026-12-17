@@ -8,11 +8,12 @@ from collections.abc import Iterable
 import bpy
 from mathutils import Vector
 
-from ..core import Author, Entry, Perspective, Snag, SnagNumber, Status, Viewpoint
+from ..core import Author, Entry, Perspective, Snag, SnagError, SnagNumber, Status, Viewpoint
 from ..shots import SnagShot
 from ..storage import SnagStore
 from ..viewport.geometry import ViewGeometry
 from ..viewport.placement import SnagPlacement
+from .move import SnagMove, Target
 
 _REFERENCE = """\
 Snagtag: the user's review snags in this file, S1, S2, ... You answer them as the agent.
@@ -27,8 +28,11 @@ snagtag.get(snag, detail=False)
 snagtag.show(snag, orbit=0)
 	Draw the snag's viewpoint with its drawing off screen and return the PNG path; read the image to see it.
 	orbit: degrees to turn the view around the drawing, to look from the side. The user's view stays.
-snagtag.update(snag, status=None, message=None)
+snagtag.update(snag, status=None, message=None, move_to=None)
 	Change the status and/or answer in the thread, in one call; Ctrl+Z undoes it.
+	move_to: an object name or a point (x, y, z). An object name anchors the drawing to that object where it is;
+	a point carries the middle of the drawing there with its viewpoint. Use it for an orphan, a snag whose object
+	is gone (find and get mark it), or when the place the snag is about has moved.
 
 Statuses. You set:
 	wip       you take the snag into work
@@ -46,6 +50,7 @@ class AgentApi:
 
 	def __init__(self) -> None:
 		self._store = SnagStore()
+		self._move = SnagMove(self._store)
 
 	def find(self, status: str | Iterable[str] | None = None, scene: str | None = None, limit: int = 20) -> str:
 		"""List the snags of a scene, one line each.
@@ -90,6 +95,9 @@ class AgentApi:
 		found = self._store.load(SnagNumber.parse(snag))
 		lines = [f"{found.name} {found.status} {self._title(found)} in scene '{found.scene}' | {self._objects(found)}"]
 
+		if found.orphan:
+			lines[0] += f" | orphan: {found.anchor} is gone; update(move_to=...) moves the snag"
+
 		if detail:
 			lines += self._drawing(found)
 
@@ -101,8 +109,10 @@ class AgentApi:
 		lines += [f"  {self._entry(entry, detail)}" for entry in found.thread]
 		return "\n".join(lines)
 
-	def update(self, snag: str | int, status: str | None = None, message: str | None = None) -> str:
-		"""Change the status and add a message in one thread entry; Ctrl+Z undoes it.
+	def update(
+		self, snag: str | int, status: str | None = None, message: str | None = None, move_to: Target | None = None
+	) -> str:
+		"""Change the status, add a message in one thread entry and move the snag; Ctrl+Z undoes it.
 
 		Parameters
 		----------
@@ -112,20 +122,35 @@ class AgentApi:
 			``wip``, ``question`` or ``waiting``; only the user sets open and closed.
 		message : str, optional
 			The answer for the thread.
+		move_to : str or (x, y, z), optional
+			An object name to anchor the drawing to where it is, or a point to carry the middle of the drawing to.
 		"""
 
 		found = self._store.load(SnagNumber.parse(snag))
 		before = found.status
 		new_status = Status.parse(status) if status is not None else None
+		found.check(Author.AGENT, new_status)
+		moved = None
 
-		found.change(Author.AGENT, Entry.now(), new_status, message or "")
+		if move_to is not None:
+			moved = self._move.apply(found, move_to)
+		elif new_status is None and not message:
+			raise SnagError("Nothing to change: pass status, message, move_to or a mix")
+
+		if new_status is not None or message:
+			found.change(Author.AGENT, Entry.now(), new_status, message or "")
+
 		self._store.save(found)
 		bpy.ops.ed.undo_push(message=f"Snagtag: {found.name}")
 
 		verb = "stays" if found.status == before else "is"
-		return (
-			f"{found.name} {verb} {found.status}; the thread has {self._count(len(found.thread), 'entry', 'entries')}"
-		)
+		thread = self._count(len(found.thread), "entry", "entries")
+		state = f"{verb} {found.status}; the thread has {thread}"
+
+		if moved is None:
+			return f"{found.name} {state}"
+
+		return f"{found.name} is {moved}; it {state}"
 
 	def show(self, snag: str | int, orbit: float = 0.0) -> str:
 		"""Draw the snag's viewpoint with its drawing off screen and return the PNG path; the user's view stays.
@@ -154,7 +179,8 @@ class AgentApi:
 
 	def _line(self, snag: Snag) -> str:
 		thread = self._count(len(snag.thread), "entry", "entries")
-		return f"{snag.name} {snag.status} {self._title(snag)} | {self._objects(snag)} | {thread}"
+		orphan = " | orphan" if snag.orphan else ""
+		return f"{snag.name} {snag.status} {self._title(snag)} | {self._objects(snag)} | {thread}{orphan}"
 
 	def _drawing(self, snag: Snag) -> list[str]:
 		if snag.viewpoint is None:

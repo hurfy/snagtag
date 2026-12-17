@@ -3,12 +3,15 @@
 from .copy import ShotPath, SnagCopy
 from .hand import HandStroke
 from .png import PngImage
+from .sight import Fade, SnagSight
 from .snag import Author, Entry, Snag, SnagError, SnagNumber, Status
-from .view import Perspective, Stroke, Viewpoint
+from .tween import ViewTween
+from .view import Perspective, Stroke, Viewpoint, ViewPose
 
 __all__ = [
 	"Author",
 	"Entry",
+	"Fade",
 	"HandStroke",
 	"Perspective",
 	"PngImage",
@@ -17,7 +20,10 @@ __all__ = [
 	"SnagCopy",
 	"SnagError",
 	"SnagNumber",
+	"SnagSight",
 	"Status",
 	"Stroke",
+	"ViewPose",
+	"ViewTween",
 	"Viewpoint",
 ]
