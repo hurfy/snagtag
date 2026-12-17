@@ -6,9 +6,13 @@ Answers are short text by default; refused requests raise ``SnagError`` with a s
 from collections.abc import Iterable
 
 import bpy
+from mathutils import Vector
 
-from .model import Author, Entry, Snag, SnagNumber, Status
-from .store import SnagStore
+from ..core import Author, Entry, Perspective, Snag, SnagNumber, Status, Viewpoint
+from ..shots import SnagShot
+from ..storage import SnagStore
+from ..viewport.geometry import ViewGeometry
+from ..viewport.placement import SnagPlacement
 
 _REFERENCE = """\
 Snagtag: the user's review snags in this file, S1, S2, ... You answer them as the agent.
@@ -18,7 +22,11 @@ snagtag.find(status=None, scene=None, limit=20)
 	Snags of a scene: number, status, title, objects, thread length.
 	Default: every status but closed, in the current scene. status: one name or a list.
 snagtag.get(snag, detail=False)
-	One snag with its thread. snag: "S3" or 3. detail=True adds the time of each entry.
+	One snag with its thread. snag: "S3" or 3.
+	detail=True adds the viewpoint, the anchor object, the strokes in world coordinates and the time of each entry.
+snagtag.show(snag, orbit=0)
+	Draw the snag's viewpoint with its drawing off screen and return the PNG path; read the image to see it.
+	orbit: degrees to turn the view around the drawing, to look from the side. The user's view stays.
 snagtag.update(snag, status=None, message=None)
 	Change the status and/or answer in the thread, in one call; Ctrl+Z undoes it.
 
@@ -81,6 +89,10 @@ class AgentApi:
 
 		found = self._store.load(SnagNumber.parse(snag))
 		lines = [f"{found.name} {found.status} {self._title(found)} in scene '{found.scene}' | {self._objects(found)}"]
+
+		if detail:
+			lines += self._drawing(found)
+
 		lines.append("thread:")
 
 		if not found.thread:
@@ -115,6 +127,19 @@ class AgentApi:
 			f"{found.name} {verb} {found.status}; the thread has {self._count(len(found.thread), 'entry', 'entries')}"
 		)
 
+	def show(self, snag: str | int, orbit: float = 0.0) -> str:
+		"""Draw the snag's viewpoint with its drawing off screen and return the PNG path; the user's view stays.
+
+		Parameters
+		----------
+		snag : str or int
+			``"S3"`` or ``3``.
+		orbit : float, optional
+			Degrees to turn the view around the drawing, about the world Z axis.
+		"""
+
+		return SnagShot().take(self._store.load(SnagNumber.parse(snag)), orbit)
+
 	def help(self) -> None:
 		"""Print a short reference of the API."""
 
@@ -130,6 +155,46 @@ class AgentApi:
 	def _line(self, snag: Snag) -> str:
 		thread = self._count(len(snag.thread), "entry", "entries")
 		return f"{snag.name} {snag.status} {self._title(snag)} | {self._objects(snag)} | {thread}"
+
+	def _drawing(self, snag: Snag) -> list[str]:
+		if snag.viewpoint is None:
+			return ["drawing: none"]
+
+		lines = [f"viewpoint: {self._viewpoint(snag.viewpoint)}"]
+		lines.append(f"anchor: {snag.anchor}; the strokes follow it" if snag.anchor else "anchor: none")
+		lines.append("strokes, world coordinates:")
+
+		for number, (points, thickness) in enumerate(SnagPlacement(snag).strokes(), 1):
+			count = self._count(len(points), "point", "points")
+			ends = f"at {self._vector(points[0])}"
+
+			if len(points) > 1:
+				ends = f"from {self._vector(points[0])} to {self._vector(points[-1])}"
+
+			lines.append(f"  {number}: {count}, {thickness:g} px, {ends}")
+
+		return lines
+
+	def _viewpoint(self, viewpoint: Viewpoint) -> str:
+		eye = ViewGeometry(viewpoint).view_matrix.inverted().translation
+		target = Vector(viewpoint.location)
+		width, height = viewpoint.size
+
+		if viewpoint.perspective is Perspective.CAMERA:
+			view = f"camera, eye {self._vector(eye)}, {width}x{height} px"
+		else:
+			lens = f", lens {viewpoint.lens:g} mm" if viewpoint.perspective is Perspective.PERSP else ""
+			view = f"{viewpoint.perspective}, eye {self._vector(eye)} looking at {self._vector(target)}{lens}"
+			view += f", {width}x{height} px"
+
+		if viewpoint.local_view:
+			view += f"; local view: {', '.join(viewpoint.local_view)}"
+
+		return view
+
+	@staticmethod
+	def _vector(vector: Vector) -> str:
+		return "(" + ", ".join(f"{round(value, 3) + 0.0:g}" for value in (vector.x, vector.y, vector.z)) + ")"
 
 	@staticmethod
 	def _title(snag: Snag) -> str:
@@ -155,4 +220,5 @@ _api = AgentApi()
 find = _api.find
 get = _api.get
 update = _api.update
+show = _api.show
 help = _api.help

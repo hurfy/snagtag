@@ -1,13 +1,13 @@
-"""Snags without Blender: status rights, the thread and the dict form kept in the JSON copy."""
+"""A snag without Blender: status rights, the thread and the dict form."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from pathlib import Path
 from typing import Any, ClassVar
+
+from .view import Stroke, Viewpoint
 
 
 class SnagError(Exception):
@@ -104,6 +104,12 @@ class Snag:
 		Where the snag is in its review.
 	thread : list of Entry
 		Messages and status changes, oldest first.
+	viewpoint : Viewpoint or None
+		The view the snag was drawn from; None for a snag made without drawing.
+	strokes : list of Stroke
+		The drawing, in the anchor's local coordinates, or world coordinates without an anchor.
+	anchor : str or None
+		Name of the object the snag moves with; None when the strokes cover no object.
 	"""
 
 	_SETTERS: ClassVar[dict[Status, Author]] = {
@@ -120,6 +126,9 @@ class Snag:
 	objects: list[str] = field(default_factory=list)
 	status: Status = Status.OPEN
 	thread: list[Entry] = field(default_factory=list)
+	viewpoint: Viewpoint | None = None
+	strokes: list[Stroke] = field(default_factory=list)
+	anchor: str | None = None
 
 	@property
 	def name(self) -> str:
@@ -192,11 +201,16 @@ class Snag:
 			"status": str(self.status),
 			"objects": list(self.objects),
 			"thread": [entry.to_dict() for entry in self.thread],
+			"viewpoint": self.viewpoint.to_dict() if self.viewpoint else None,
+			"strokes": [stroke.to_dict() for stroke in self.strokes],
+			"anchor": self.anchor,
 		}
 
 	@classmethod
 	def from_dict(cls, data: dict[str, Any]) -> Snag:
-		"""Build a snag from ``to_dict`` data."""
+		"""Build a snag from ``to_dict`` data; a copy written before drawing existed has no drawing."""
+
+		viewpoint = data.get("viewpoint")
 
 		return cls(
 			number=data["number"],
@@ -205,6 +219,9 @@ class Snag:
 			objects=list(data["objects"]),
 			status=Status(data["status"]),
 			thread=[Entry.from_dict(entry) for entry in data["thread"]],
+			viewpoint=Viewpoint.from_dict(viewpoint) if viewpoint else None,
+			strokes=[Stroke.from_dict(stroke) for stroke in data.get("strokes", [])],
+			anchor=data.get("anchor"),
 		)
 
 
@@ -232,35 +249,3 @@ class SnagNumber:
 			raise SnagError(f"{value!r} is not a snag: {cls._HINT}")
 
 		return int(text)
-
-
-class SnagCopy:
-	"""The copy of a file's snags written beside the .blend on every save."""
-
-	VERSION = 1
-
-	@staticmethod
-	def path_for(blend_path: str) -> Path | None:
-		"""Return ``<name>.snags/snags.json`` beside the .blend, None for an unsaved file."""
-
-		if not blend_path:
-			return None
-
-		blend = Path(blend_path)
-		return blend.with_name(f"{blend.stem}.snags") / "snags.json"
-
-	@classmethod
-	def write(cls, path: Path, snags: list[Snag]) -> None:
-		"""Write ``snags`` to ``path``, creating its folder."""
-
-		data = {"version": cls.VERSION, "snags": [snag.to_dict() for snag in snags]}
-
-		path.parent.mkdir(parents=True, exist_ok=True)
-		path.write_text(json.dumps(data, ensure_ascii=False, indent="\t") + "\n", encoding="utf-8", newline="\n")
-
-	@staticmethod
-	def read(path: Path) -> list[Snag]:
-		"""Read the snags written by ``write``."""
-
-		data = json.loads(path.read_text(encoding="utf-8"))
-		return [Snag.from_dict(snag) for snag in data["snags"]]

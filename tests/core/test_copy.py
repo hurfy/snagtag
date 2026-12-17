@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from snagtag.model import Author, Snag, SnagCopy, SnagError, SnagNumber, Status
+from snagtag.core import Author, Snag, SnagCopy, SnagError, SnagNumber, Status
 
 
 def test_the_copy_goes_into_a_folder_named_after_the_blend(tmp_path: Path) -> None:

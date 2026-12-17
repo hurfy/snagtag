@@ -7,8 +7,8 @@ import bpy
 import pytest
 
 import snagtag
-from snagtag.model import SnagError
-from snagtag.store import SnagStore
+from snagtag.core import SnagError
+from snagtag.storage import SnagStore
 
 
 def test_numbers_run_across_scenes_and_are_never_reused(make_snag) -> None:

@@ -4,9 +4,11 @@ from collections.abc import Iterator
 
 import bpy
 import pytest
+from mathutils import Matrix
 
 import snagtag
-from snagtag.store import SnagStore
+from snagtag.core import Perspective, Viewpoint
+from snagtag.storage import SnagStore
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -39,3 +41,52 @@ class SnagMaker:
 @pytest.fixture
 def make_snag() -> SnagMaker:
 	return SnagMaker()
+
+
+class ViewMaker:
+	"""Viewpoints of a viewport that looks straight down at the origin, as the drawing tool reads them."""
+
+	def __call__(
+		self, height: float = 10.0, size: tuple[int, int] = (200, 100), local_view: tuple[str, ...] = ()
+	) -> Viewpoint:
+		width, tall = size
+		near, far, lens = 0.01, 1000.0, 50.0
+
+		# Blender's viewport lens sees 72 mm of sensor across the wider side
+		focal = 2.0 * lens / 72.0
+		x_scale, y_scale = (focal, focal * width / tall) if width >= tall else (focal * tall / width, focal)
+
+		view = Matrix.Translation((0.0, 0.0, -height))
+		window = Matrix((
+			(x_scale, 0.0, 0.0, 0.0),
+			(0.0, y_scale, 0.0, 0.0),
+			(0.0, 0.0, (far + near) / (near - far), 2.0 * far * near / (near - far)),
+			(0.0, 0.0, -1.0, 0.0),
+		))
+
+		return Viewpoint(
+			perspective=Perspective.PERSP,
+			location=(0.0, 0.0, 0.0),
+			rotation=(1.0, 0.0, 0.0, 0.0),
+			distance=height,
+			lens=lens,
+			view_matrix=tuple(value for row in view for value in row),
+			window_matrix=tuple(value for row in window for value in row),
+			size=size,
+			local_view=local_view,
+		)
+
+
+@pytest.fixture
+def top_view() -> ViewMaker:
+	return ViewMaker()
+
+
+@pytest.fixture
+def plane() -> bpy.types.Object:
+	"""A 2 m plane at the origin, facing up."""
+
+	bpy.ops.mesh.primitive_plane_add(size=2.0)
+	obj: bpy.types.Object = bpy.context.active_object
+	obj.name = "Plane"
+	return obj

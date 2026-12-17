@@ -1,44 +1,12 @@
 """Snags kept in the scene data of the open file, so they save with the .blend and follow undo."""
 
+from collections.abc import Sequence
 from typing import Any
 
 import bpy
-from bpy.app.handlers import persistent
-from bpy.props import CollectionProperty, EnumProperty, IntProperty, PointerProperty, StringProperty
 
-from .model import Author, Entry, Snag, SnagCopy, SnagError, Status
-
-
-class SnagEntryData(bpy.types.PropertyGroup):
-	"""One thread entry; an empty status means the status stayed."""
-
-	author: StringProperty()  # type: ignore[valid-type]
-	time: StringProperty()  # type: ignore[valid-type]
-	text: StringProperty()  # type: ignore[valid-type]
-	status: StringProperty()  # type: ignore[valid-type]
-
-
-class SnagObjectData(bpy.types.PropertyGroup):
-	"""An object the snag covers; ``name`` keeps its last known name for when it is deleted."""
-
-	object: PointerProperty(type=bpy.types.Object)  # type: ignore[valid-type]
-
-
-class SnagData(bpy.types.PropertyGroup):
-	"""One snag in the scene data."""
-
-	number: IntProperty()  # type: ignore[valid-type]
-	title: StringProperty()  # type: ignore[valid-type]
-	status: EnumProperty(items=[(status.value, status.value, "") for status in Status])  # type: ignore[valid-type]
-	objects: CollectionProperty(type=SnagObjectData)  # type: ignore[valid-type]
-	thread: CollectionProperty(type=SnagEntryData)  # type: ignore[valid-type]
-
-
-class SceneSnagsData(bpy.types.PropertyGroup):
-	"""The snags of one scene and the highest number it ever gave."""
-
-	snags: CollectionProperty(type=SnagData)  # type: ignore[valid-type]
-	last_number: IntProperty()  # type: ignore[valid-type]
+from ..core import Author, Entry, Perspective, Snag, SnagCopy, SnagError, Status, Stroke, Viewpoint
+from .data import SceneSnagsData, SnagData, SnagObjectData, SnagViewData
 
 
 class SnagStore:
@@ -72,7 +40,15 @@ class SnagStore:
 		names = ", ".join(f"'{scene.name}'" for scene in self._scenes())
 		raise SnagError(f"No scene '{name}': scenes are {names}")
 
-	def add(self, scene: bpy.types.Scene, title: str, objects: list[bpy.types.Object]) -> Snag:
+	def add(
+		self,
+		scene: bpy.types.Scene,
+		title: str,
+		objects: Sequence[bpy.types.Object],
+		viewpoint: Viewpoint | None = None,
+		strokes: Sequence[Stroke] = (),
+		anchor: bpy.types.Object | None = None,
+	) -> Snag:
 		"""Make an open snag in ``scene``.
 
 		Parameters
@@ -81,8 +57,14 @@ class SnagStore:
 			The scene the snag belongs to.
 		title : str
 			The label text, may be empty.
-		objects : list of bpy.types.Object
+		objects : sequence of bpy.types.Object
 			The objects the snag covers; the snag follows them when they are renamed.
+		viewpoint : Viewpoint, optional
+			The view the snag was drawn from; its Local View names must name objects of the file.
+		strokes : sequence of Stroke, optional
+			The drawing, in the local coordinates of ``anchor``, world coordinates without one.
+		anchor : bpy.types.Object, optional
+			The object the snag moves with.
 		"""
 
 		scenes = self._scenes()
@@ -97,9 +79,20 @@ class SnagStore:
 		data.status = Status.OPEN.value
 
 		for obj in objects:
-			ref = data.objects.add()
-			ref.object = obj
-			ref.name = obj.name
+			self._link(data.objects.add(), obj)
+
+		if viewpoint is not None:
+			self._write_viewpoint(data.viewpoint, viewpoint)
+
+		for stroke in strokes:
+			item = data.strokes.add()
+			item.thickness = stroke.thickness
+
+			for point in stroke.points:
+				item.points.add().co = point
+
+		if anchor is not None:
+			self._link(data.anchor, anchor)
 
 		return self._snag(scene, data)
 
@@ -174,6 +167,29 @@ class SnagStore:
 		return found[0]
 
 	@staticmethod
+	def _link(ref: SnagObjectData, obj: bpy.types.Object) -> None:
+		ref.object = obj
+		ref.name = obj.name
+
+	@classmethod
+	def _write_viewpoint(cls, data: SnagViewData, viewpoint: Viewpoint) -> None:
+		data.drawn = True
+		data.perspective = viewpoint.perspective.value
+		data.location = viewpoint.location
+		data.rotation = viewpoint.rotation
+		data.distance = viewpoint.distance
+		data.lens = viewpoint.lens
+		data.view_matrix = viewpoint.view_matrix
+		data.window_matrix = viewpoint.window_matrix
+		data.size = viewpoint.size
+
+		# fake-bpy-module 5.1 does not type BlendDataObjects as a collection
+		objects: Any = bpy.data.objects
+
+		for name in viewpoint.local_view:
+			cls._link(data.local_view.add(), objects[name])
+
+	@staticmethod
 	def _scenes() -> list[bpy.types.Scene]:
 		# fake-bpy-module 5.1 does not type BlendDataScenes as a collection
 		scenes: Any = bpy.data.scenes
@@ -190,39 +206,39 @@ class SnagStore:
 			number=data.number,
 			title=data.title,
 			scene=scene.name,
-			objects=[ref.object.name if ref.object else ref.name for ref in data.objects],
+			objects=[SnagStore._name(ref) for ref in data.objects],
 			status=Status(data.status),
 			thread=[
 				Entry(Author(item.author), item.time, item.text, Status(item.status) if item.status else None)
 				for item in data.thread
 			],
+			viewpoint=SnagStore._viewpoint(data.viewpoint) if data.viewpoint.drawn else None,
+			strokes=[SnagStore._stroke(stroke.thickness, stroke.points) for stroke in data.strokes],
+			anchor=SnagStore._name(data.anchor) if data.anchor.name else None,
 		)
 
+	@staticmethod
+	def _name(ref: SnagObjectData) -> str:
+		return ref.object.name if ref.object else ref.name
 
-@persistent
-def _write_copy_after_save(filepath: str, *_args: object) -> None:
-	# Save Copy passes the copy's path while bpy.data.filepath stays the open file's
-	SnagStore().write_copy(filepath)
+	@staticmethod
+	def _viewpoint(data: SnagViewData) -> Viewpoint:
+		x, y, z = data.location
+		w, i, j, k = data.rotation
+		width, height = data.size
 
+		return Viewpoint(
+			perspective=Perspective(data.perspective),
+			location=(x, y, z),
+			rotation=(w, i, j, k),
+			distance=data.distance,
+			lens=data.lens,
+			view_matrix=tuple(data.view_matrix),
+			window_matrix=tuple(data.window_matrix),
+			size=(width, height),
+			local_view=tuple(SnagStore._name(ref) for ref in data.local_view),
+		)
 
-_CLASSES = (SnagEntryData, SnagObjectData, SnagData, SceneSnagsData)
-
-
-def register() -> None:
-	"""Register the scene data and the copy written on save."""
-
-	for cls in _CLASSES:
-		bpy.utils.register_class(cls)
-
-	bpy.types.Scene.snagtag = PointerProperty(type=SceneSnagsData)  # type: ignore[attr-defined]
-	bpy.app.handlers.save_post.append(_write_copy_after_save)
-
-
-def unregister() -> None:
-	"""Undo ``register``; the scene data stays in the files."""
-
-	bpy.app.handlers.save_post.remove(_write_copy_after_save)
-	del bpy.types.Scene.snagtag  # type: ignore[attr-defined]
-
-	for cls in reversed(_CLASSES):
-		bpy.utils.unregister_class(cls)
+	@staticmethod
+	def _stroke(thickness: float, points: Any) -> Stroke:
+		return Stroke(tuple((x, y, z) for x, y, z in (point.co for point in points)), thickness)

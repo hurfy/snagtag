@@ -1,9 +1,11 @@
 """The agent's API: short answers by default, errors that say what to do."""
 
+import bpy
 import pytest
 
 import snagtag
-from snagtag.model import SnagError
+from snagtag.core import SnagError
+from snagtag.drawing import SnagDrawing
 
 
 def test_find_lists_what_is_not_closed_in_the_current_scene(make_snag) -> None:
@@ -67,7 +69,7 @@ def test_get_in_detail_adds_the_times(make_snag) -> None:
 	make_snag("Gap")
 	snagtag.update(1, message="Looking")
 
-	entry = snagtag.get(1, detail=True).splitlines()[2]
+	entry = snagtag.get(1, detail=True).splitlines()[-1]
 
 	assert entry.startswith("  20") and entry.endswith(" agent: Looking")
 
@@ -98,3 +100,26 @@ def test_help_prints_the_reference(capsys: pytest.CaptureFixture[str]) -> None:
 
 	reference = capsys.readouterr().out
 	assert all(name in reference for name in ("find(", "get(", "update(", "wip", "waiting"))
+
+
+def test_get_in_detail_adds_the_viewpoint_the_anchor_and_the_strokes_in_world_coordinates(plane, top_view) -> None:
+	plane.location = (0.0, 0.0, -2.0)
+	bpy.context.view_layer.update()
+	isolated = top_view(local_view=("Plane",))
+	drawing = SnagDrawing(bpy.context.scene)
+	drawing.add_stroke(isolated, [(100.0, 50.0), (110.0, 50.0)], thickness=4.0)
+	drawing.finish(isolated, "Gap")
+
+	assert snagtag.get("S1", detail=True).splitlines()[:5] == [
+		"S1 open \"Gap\" in scene 'Scene' | Plane",
+		"viewpoint: persp, eye (0, 0, 10) looking at (0, 0, 0), lens 50 mm, 200x100 px; local view: Plane",
+		"anchor: Plane; the strokes follow it",
+		"strokes, world coordinates:",
+		"  1: 2 points, 4 px, from (0, 0, -2) to (0.864, 0, -2)",
+	]
+
+
+def test_get_in_detail_of_a_snag_made_without_drawing_says_so(make_snag) -> None:
+	make_snag("Gap")
+
+	assert snagtag.get("S1", detail=True).splitlines()[1] == "drawing: none"

@@ -2,7 +2,7 @@
 
 import pytest
 
-from snagtag.model import Author, Snag, SnagError, Status
+from snagtag.core import Author, Snag, SnagError, Status
 
 NOON = "2026-12-17T12:00"
 
