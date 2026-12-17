@@ -1,0 +1,18 @@
+schema_version = "1.0.0"
+
+id = "snagtag"
+version = "0.1.0"
+name = "Snagtag"
+tagline = "Draw review snags in the scene for an agent to fix"
+maintainer = "hurfy"
+type = "add-on"
+blender_version_min = "5.1.0"
+
+license = [
+	"SPDX:GPL-3.0-or-later",
+]
+
+tags = ["3D View", "Development"]
+
+[permissions]
+files = "Writes a copy of the snags and their shots beside the .blend file"

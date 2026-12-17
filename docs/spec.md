@@ -1,0 +1,121 @@
+# Snagtag specification
+
+Snagtag is a Blender extension for reviewing a scene with an agent. Instead of sending screenshots to a chat, the
+user draws snags right in the 3D viewport, like an inspector who marks defects with bright tape during an apartment
+walkthrough. The agent reads the snags through the official Blender MCP server, fixes the scene and answers in each
+snag's thread. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
+
+Snagtag knows nothing about any particular project: it works in any scene.
+
+## Who does what
+
+- Only the user makes, closes and deletes snags. The agent does not make snags: workers fix, the inspector marks.
+- The agent takes a snag into work, answers in its thread, asks questions, moves a snag whose object changed and
+  hands a snag back for the check.
+- The user tells the agent in the chat when there are snags to look at; Blender does not notify the agent.
+
+## Status
+
+```
+open -> wip -> waiting -> closed
+          \-> question -> wip
+waiting -> open (the user returns it, with a message)
+```
+
+| Status | Set by | Meaning |
+|---|---|---|
+| `open` | user | made, or returned after a check |
+| `wip` | agent | the agent works on it |
+| `question` | agent | the agent needs an answer from the user |
+| `waiting` | agent | done, or no longer applies; waits for the user's check |
+| `closed` | user | accepted; hidden from the scene, kept in the archive |
+
+Every status change is a thread entry.
+
+## Drawing a snag
+
+- The Snagtag tool sits in the viewport toolbar right above Annotate.
+- The user draws from the current view: dots, arrows, circles, anything. All strokes go into one snag until Enter.
+- Enter ends the snag and opens a field for its title. A snag without a title is kept. Escape drops the whole snag.
+- Each stroke is projected onto the surface under it, or onto the depth of the 3D cursor where there is none. The
+  snag remembers the objects its strokes cover.
+- The tool header has the stroke thickness and stroke smoothing; there is no colour picker and no placement mode.
+- Snags belong to the scene they were drawn in.
+- A snag drawn in Local View (`/`) keeps the isolated objects as part of its viewpoint.
+
+## Seeing snags
+
+- While the view matches a snag's viewpoint, the snag's strokes and label are shown.
+- Any navigation away from the viewpoint fades the drawings out, and every snag shows as a badge: an outline circle
+  with the snag number (`S1`, `S2`, ...) at the centre of its drawing on the surface.
+- The badge outline has the status colour: `open` blue, `wip` yellow, `question` orange, `waiting` green. A
+  `waiting` badge is dashed, the rest are solid. Closed snags are not drawn.
+- Hovering a badge shows the title; clicking it moves the view smoothly to the snag's viewpoint. A snag drawn in
+  Local View enters Local View with its isolated objects; a snag drawn outside leaves Local View.
+- In Local View only the snags whose objects are visible show their badges.
+- A toggle in the viewport Overlays popover, next to Annotations, hides all snags.
+
+## Scene panel
+
+A Snagtag panel in the Scene tab of the Properties editor:
+
+- the list of the scene's snags with a status filter (closed ones only in the archive filter);
+- clicking a row moves the viewport to the snag;
+- the selected snag's title (editable), thread and a field for a short message;
+- buttons to close, return to `open` and delete.
+
+The title can also be edited by double-clicking the label in the viewport.
+
+## Objects that change
+
+A snag is anchored to an object in the object's local coordinates and moves with it. When the object is deleted the
+snag becomes an orphan: it stays where the object last was and the list marks it. The agent may move a snag to a new
+object or point when the scene changed under it.
+
+## Storage
+
+- Snags live in the scene data inside the `.blend` and follow undo: Ctrl+Z also undoes the agent's last change.
+- On every save Snagtag writes a copy to `<name>.snags/snags.json` beside the `.blend`. The copy guards against a
+  headless Blender run overwriting the file and lets tools read snags without Blender.
+- `show()` writes shots to `<name>.snags/shots/`. Nothing goes to the system temp folder; in an unsaved file `show()`
+  refuses and asks to save first.
+
+## Agent access
+
+The agent reaches Blender through the official Blender Lab MCP server (`execute_blender_code`) and calls Snagtag's
+Python API from code. See [ADR 0001](adr/0001-official-mcp-and-python-api.md).
+
+The API follows Anthropic's guidance on tools for agents: few functions shaped around the work, concise results by
+default with a detailed option, readable ids, errors that say what to do.
+
+| Function | Does |
+|---|---|
+| `find(status=None, scene=None, limit=20)` | concise list: number, status, objects, title, thread length. Default: everything not closed in the current scene |
+| `get(snag, detail=False)` | the snag with its thread; `detail=True` adds the viewpoint, strokes and anchor |
+| `show(snag, orbit=0.0)` | renders the snag's viewpoint off screen with its drawing, saves a PNG and returns its path; the user's view does not move. A Local View snag's shot shows only its isolated objects. `orbit` turns the view around the snag in degrees |
+| `update(snag, status=None, message=None, move_to=None)` | changes the status, adds a thread message and moves the anchor in one call |
+| `help()` | prints a short reference of the API |
+
+Errors are plain sentences, for example `S12 is closed: only the user closes or reopens a snag`.
+
+A `reviewing-snags` skill (`SKILL.md`, written to Anthropic's skill guidance) teaches Claude Code the workflow:
+find the open snags, look at each shot, take it into work, fix, answer, hand back.
+
+## Code
+
+- An extension (`blender_manifest.toml`) for Blender 5.1 and newer, in `src/snagtag`. During development the folder
+  is linked into Blender's `user_default` extensions repository.
+- Object-oriented design; code laid out in paragraphs.
+- Style of synapse-engine: tabs, line length 120, Python 3.13, ruff (F, E, W, C, UP, I, preview), mypy with typed
+  definitions, numpy docstrings. `fake-bpy-module` gives mypy and the editor the types of `bpy`.
+- Tests: plain pytest for the logic without `bpy` (status rules, thread, ids, the JSON copy) and pytest inside
+  `blender --background --factory-startup` for the add-on (drawing data, API, storage, `show()`).
+- The skill is checked on three scenarios with and without it, on Sonnet and Opus: look at the snags, ask a question,
+  hand a snag back.
+
+## Not in scope
+
+- Snags made by the agent.
+- An own MCP server.
+- Notifying the agent from Blender.
+- A colour picker or placement modes for strokes.

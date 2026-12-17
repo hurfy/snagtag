@@ -1,0 +1,66 @@
+[project]
+name = "snagtag"
+version = "0.1.0"
+description = "Review snags drawn in the Blender 3D scene, read and answered by an agent"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+	"fake-bpy-module-5.1",
+	"mypy>=2.1.0",
+	"pytest>=9.1.1",
+	"ruff>=0.15.20",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+fix = true
+src = ["src"]
+
+[tool.ruff.format]
+indent-style = "tab"
+preview = true
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = false
+select = [
+	"F",  # Pyflakes
+	"E",  # pycodestyle
+	"W",  # Warning
+	"C",  # Complexity (mccabe+) & comprehensions
+	"UP", # pyupgrade
+	"I",  # isort
+]
+ignore = [
+	"W191", # tab indentation: the formatter writes tabs
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 24
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+explicit_package_bases = true
+mypy_path = "src"
+exclude = ["\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = ["snagtag.*"]
+disallow_untyped_defs = true
