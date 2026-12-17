@@ -51,6 +51,12 @@ class ViewGeometry:
 		width, height = self.size
 		return ((clip.x / clip.w + 1.0) * width / 2, (clip.y / clip.w + 1.0) * height / 2)
 
+	def pixel_size(self, point: Vector) -> float:
+		"""Return how long a pixel is across the view at ``point``, which is before the eye, in scene units."""
+
+		clip = self._clip @ point.to_4d()
+		return 2.0 * clip.w / (self.window_matrix[0][0] * self.size[0])
+
 	@staticmethod
 	def matrix(values: Matrix4) -> Matrix:
 		"""Return the matrix written row by row in ``values``."""

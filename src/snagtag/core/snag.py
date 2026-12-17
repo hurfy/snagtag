@@ -62,6 +62,13 @@ class Entry:
 	text: str = ""
 	status: Status | None = None
 
+	@property
+	def byline(self) -> str:
+		"""Who wrote the entry and when, with the status it set: ``agent -> waiting, 2026-12-17T12:00``."""
+
+		who = f"{self.author} -> {self.status}" if self.status else str(self.author)
+		return f"{who}, {self.time}"
+
 	def to_dict(self) -> dict[str, Any]:
 		"""Return the entry as plain JSON data."""
 

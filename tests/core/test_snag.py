@@ -68,6 +68,15 @@ def test_user_returns_a_waiting_snag_with_a_message() -> None:
 	assert [entry.author for entry in snag.thread] == [Author.AGENT, Author.USER]
 
 
+def test_an_entry_signs_with_its_author_its_time_and_the_status_it_set() -> None:
+	snag = open_snag()
+	snag.change(Author.AGENT, NOON, status=Status.WAITING, message="Thickened to 20 cm")
+
+	snag.change(Author.USER, NOON, message="Thanks")
+
+	assert [entry.byline for entry in snag.thread] == ["agent -> waiting, 2026-12-17T12:00", "user, 2026-12-17T12:00"]
+
+
 def test_a_message_alone_keeps_the_status() -> None:
 	snag = open_snag()
 

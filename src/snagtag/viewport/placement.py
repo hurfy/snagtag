@@ -29,6 +29,18 @@ class SnagPlacement:
 			for stroke in self._snag.strokes
 		]
 
+	def samples(self, count: int) -> list[Vector]:
+		"""Return up to ``count`` stroke points spread evenly along the drawing, the first and the last among them."""
+
+		points = [point for stroke in self._snag.strokes for point in stroke.points]
+		count = min(count, len(points))
+
+		if count < 2:
+			return [self._to_world @ Vector(point) for point in points[:count]]
+
+		step = (len(points) - 1) / (count - 1)
+		return [self._to_world @ Vector(points[round(index * step)]) for index in range(count)]
+
 	def centre(self) -> Vector | None:
 		"""Return the middle of all stroke points, None without strokes."""
 

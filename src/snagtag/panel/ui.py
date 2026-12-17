@@ -1,14 +1,13 @@
 """The Snagtag panel in the Scene tab: the list of snags and the chosen snag with its thread."""
 
-import textwrap
 from typing import Any, ClassVar
 
 import bpy
 
-from ..core import Author, Entry, Snag
 from ..storage import SnagStore
 from .operators import SNAGTAG_OT_set_status
 from .rows import SnagFilter, SnagRow
+from .sheet import SnagSheet
 
 
 class SNAGTAG_UL_snags(bpy.types.UIList):
@@ -59,8 +58,6 @@ class SNAGTAG_PT_snags(bpy.types.Panel):
 	bl_region_type = "WINDOW"
 	bl_context = "scene"
 
-	_CHARACTER = 7.0
-
 	def draw(self, context: bpy.types.Context) -> None:
 		"""Draw the filter and list, then the chosen snag: title, thread, message field and buttons."""
 
@@ -80,49 +77,10 @@ class SNAGTAG_PT_snags(bpy.types.Panel):
 		if not 0 <= panel.active_index < len(snags):
 			return
 
-		data = snags[panel.active_index]
-		snag = SnagStore().load(data.number)
-		row = SnagRow(snag)
-		layout.prop(data, "title", text="", icon=row.icon)
-
-		if snag.orphan:
-			layout.label(text=f"{snag.anchor} is gone: the snag stays at its last place", icon=row.orphan_icon)
-
-		self._thread(context, layout.box(), snag)
-		message = layout.row(align=True)
-		message.prop(panel, "draft", text="", placeholder="Answer")
-		message.operator("snagtag.reply", text="", icon="FORWARD").snag = snag.number
-
-		buttons = layout.row(align=True)
-
-		for status in row.choices:
-			label, _, icon = SNAGTAG_OT_set_status.BUTTONS[status]
-			button = buttons.operator("snagtag.set_status", text=label, icon=icon)
-			button.snag, button.status = snag.number, status.value
-
-		buttons.operator("snagtag.delete", text="", icon="TRASH").snag = snag.number
-
-	def _thread(self, context: bpy.types.Context, box: bpy.types.UILayout, snag: Snag) -> None:
-		if not snag.thread:
-			box.label(text="No messages yet")
-			return
-
 		preferences = context.preferences
 		scale = preferences.system.ui_scale if preferences else 1.0
 		width = context.region.width if context.region else 300
-		characters = max(20, int(width / (self._CHARACTER * scale)) - 4)
-		column = box.column(align=True)
-
-		for entry in snag.thread:
-			column.label(text=self._who(entry), icon="USER" if entry.author is Author.USER else "TOOL_SETTINGS")
-
-			for line in textwrap.wrap(entry.text, characters):
-				column.label(text=f"    {line}")
-
-	@staticmethod
-	def _who(entry: Entry) -> str:
-		who = f"{entry.author} -> {entry.status}" if entry.status else str(entry.author)
-		return f"{who}, {entry.time}"
+		SnagSheet(width / scale).draw(layout, panel, snags[panel.active_index], confirm=True)
 
 
 class SnagListInput:

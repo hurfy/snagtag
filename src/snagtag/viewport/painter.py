@@ -101,6 +101,41 @@ class SmoothPen:
 		self._triangles(corners, colour)
 		self.lines(rims, self._EDGE, colour)
 
+	def box(self, low: Vector, high: Vector, radius: float, colour: Colour) -> None:
+		"""Draw a box from its lower left corner ``low`` to its upper right ``high``, corners rounded by ``radius``."""
+
+		bend = min(max(radius, self._EDGE), (high.x - low.x) / 2.0, (high.y - low.y) / 2.0)
+		inside = bend - self._EDGE / 2.0
+
+		if inside <= 0.0:
+			return
+
+		steps = max(2, math.ceil(math.tau / 4.0 * inside / self._PIXELS_PER_SIDE))
+		bends = (
+			Vector((high.x - bend, high.y - bend)),
+			Vector((low.x + bend, high.y - bend)),
+			Vector((low.x + bend, low.y + bend)),
+			Vector((high.x - bend, low.y + bend)),
+		)
+		rim: list[Vector] = []
+
+		# A quarter turn around each corner's middle, counter-clockwise from the upper right corner
+		for quarter, middle in enumerate(bends):
+			for step in range(steps + 1):
+				turn = math.tau / 4.0 * (quarter + step / steps)
+				rim.append(middle + Vector((math.cos(turn), math.sin(turn))) * inside)
+
+		middle = (low + high) / 2.0
+		corners: list[Vector] = []
+		rims: list[Vector] = []
+
+		for first, second in pairwise([*rim, rim[0]]):
+			corners += [middle, first, second]
+			rims += [first, second]
+
+		self._triangles(corners, colour)
+		self.lines(rims, self._EDGE, colour)
+
 	@classmethod
 	def circle(cls, sides: int) -> list[Vector]:
 		"""Return the corners of a polygon of ``sides`` around the origin, a unit away from it."""

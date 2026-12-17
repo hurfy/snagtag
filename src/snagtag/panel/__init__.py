@@ -8,12 +8,13 @@ from bpy.props import PointerProperty
 from .data import SnagPanelData
 from .operators import CLASSES as OPERATORS
 from .rows import SnagFilter, SnagRow
+from .sheet import CLASSES as SHEET
 from .ui import CLASSES as UI
 from .ui import SnagListInput
 
 __all__ = ["SnagFilter", "SnagPanelData", "SnagRow", "register", "unregister"]
 
-_CLASSES = (SnagPanelData, *OPERATORS, *UI)
+_CLASSES = (SnagPanelData, *OPERATORS, *SHEET, *UI)
 
 
 def register() -> None:

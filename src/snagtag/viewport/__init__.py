@@ -5,13 +5,19 @@ from typing import Any
 import bpy
 from bpy.props import BoolProperty
 
+from .card import BadgeCard, CardLine
+from .cover import CoverMemory
 from .gizmos import CLASSES as GIZMOS
+from .gizmos import SNAGTAG_GGT_badges
 from .jump import LocalViewSwitch, SNAGTAG_OT_jump, ViewMover, ViewportJump
 from .overlay import SnagOverlay
 from .reader import ViewpointReader
 from .snags import ViewportSnags
 
 __all__ = [
+	"SNAGTAG_GGT_badges",
+	"BadgeCard",
+	"CardLine",
 	"LocalViewSwitch",
 	"SnagOverlay",
 	"ViewMover",
@@ -59,6 +65,7 @@ def register() -> None:
 		bpy.utils.register_class(cls)
 
 	bpy.types.VIEW3D_PT_overlay_guides.append(_overlay_toggle)
+	CoverMemory.register()
 	SnagOverlay.register()
 
 
@@ -66,6 +73,7 @@ def unregister() -> None:
 	"""Undo ``register``."""
 
 	SnagOverlay.unregister()
+	CoverMemory.unregister()
 	bpy.types.VIEW3D_PT_overlay_guides.remove(_overlay_toggle)
 
 	for cls in reversed(_CLASSES):

@@ -40,8 +40,8 @@ Every status change is a thread entry.
 - Moving the view away keeps the snag without a title, with the view of its first stroke; the next stroke starts a
   new snag. Enter keeps the snag and opens a field for its title. Escape drops the whole snag.
 - Strokes, dots and badges are drawn smooth, with soft edges, at any thickness.
-- Each stroke is projected onto the surface under it, or onto the depth of the 3D cursor where there is none. The
-  snag remembers the objects its strokes cover.
+- Each stroke is projected onto the surface under it, or onto the depth of the 3D cursor where there is none. Hidden
+  objects and objects shown as wire or bounds let strokes through. The snag remembers the objects its strokes cover.
 - The tool header has the stroke thickness and stroke smoothing; there is no colour picker and no placement mode.
 - Snags belong to the scene they were drawn in.
 - A snag drawn in Local View (`/`) keeps the isolated objects as part of its viewpoint.
@@ -54,9 +54,17 @@ Every status change is a thread entry.
   without a prefix everywhere; only the agent API names snags `S1`, `S2`, ...
 - The badge outline has the status colour: `open` blue, `wip` yellow, `question` orange, `waiting` green. A
   `waiting` badge is dashed, the rest are solid. Closed snags are not drawn.
-- Hovering a badge shows the title; clicking it moves the view smoothly to the snag's viewpoint. A snag drawn in
-  Local View enters Local View with its isolated objects; a snag drawn outside leaves Local View.
+- Over a badge the pointer turns into the plain arrow with any tool, the Snag brush included, and the badge takes
+  the click instead of the tool. Holding Shift or Ctrl lets the click through to the tool.
+- Hovering a badge shows a card beside it: the number, the title and the thread, read-only.
+- Left click on a badge moves the view smoothly to the snag's viewpoint. A snag drawn in Local View enters Local View
+  with its isolated objects; a snag drawn outside leaves Local View.
+- Right click on a badge opens the snag beside it, like a context menu: its title, the thread, the answer field,
+  Close or Return to Open, Delete. It closes like Blender's own menus: a click outside or Esc, or leaving it when
+  the Close Menu on Leave preference is on.
 - In Local View only the snags whose objects are visible show their badges.
+- A badge hides while the model covers its whole drawing, so a crowded model shows only the snags in sight. X-ray
+  shows every badge. Hidden objects and objects shown as wire or bounds do not cover.
 - A toggle in the viewport Overlays popover, next to Annotations, hides all snags.
 
 ## Scene panel

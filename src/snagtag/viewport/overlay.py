@@ -93,7 +93,7 @@ class SnagOverlay:
 
 		badges = BadgePainter(ViewportSnags.BADGE_RADIUS, viewport.scale)
 
-		for snag, opacity in self._opacities(viewport, sight.badge):
+		for snag, opacity in self._opacities(viewport, viewport.badge):
 			centre = viewport.centre(snag)
 
 			if centre is not None:
@@ -105,7 +105,7 @@ class SnagOverlay:
 	def _opacities(self, viewport: ViewportSnags, shows: Callable[[Snag], bool]) -> list[tuple[Snag, float]]:
 		"""Fade each snag toward what ``shows`` tells; return the visible ones with their opacity.
 
-		Each way of showing a snag, ``SnagSight.drawing`` or ``SnagSight.badge``, fades on its own.
+		Each way of showing a snag, ``SnagSight.drawing`` or ``ViewportSnags.badge``, fades on its own.
 		"""
 
 		now = time.monotonic()

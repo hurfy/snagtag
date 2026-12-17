@@ -8,8 +8,9 @@ import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Vector
 
-from ..core import Snag, SnagSight
+from ..core import Snag, SnagSight, Viewpoint
 from ..storage import SnagStore
+from .cover import CoverMemory
 from .placement import SnagPlacement
 from .reader import ViewpointReader
 
@@ -54,6 +55,7 @@ class ViewportSnags:
 
 		preferences = context.preferences
 		self.scale = preferences.system.ui_scale if preferences else 1.0
+		self._viewpoint: Viewpoint | None = None
 
 	@property
 	def ready(self) -> bool:
@@ -74,11 +76,40 @@ class ViewportSnags:
 		assert self._region is not None
 		return self._region
 
+	def viewpoint(self) -> Viewpoint:
+		"""Return where the viewport looks from now."""
+
+		if self._viewpoint is None:
+			assert self._region is not None and self._view_layer is not None
+			self._viewpoint = ViewpointReader(self._space, self._region).read(self._view_layer)
+
+		return self._viewpoint
+
 	def sight(self) -> SnagSight:
 		"""Return how this viewport shows a snag now."""
 
-		assert self._region is not None and self._view_layer is not None
-		return SnagSight(ViewpointReader(self._space, self._region).read(self._view_layer))
+		return SnagSight(self.viewpoint())
+
+	def badge(self, snag: Snag) -> bool:
+		"""Tell whether the snag shows as a badge: the sight says so and the scene does not hide its drawing.
+
+		With X-ray every badge shows, as every surface lets the sight through.
+		"""
+
+		return self.sight().badge(snag) and not self._covered(snag)
+
+	def badges(self) -> list[tuple[Snag, Vector]]:
+		"""Return the snags shown as badges, each with the pixel at the middle of its badge."""
+
+		centres = [(snag, self.centre(snag)) for snag in self.snags() if self.badge(snag)]
+		return [(snag, centre) for snag, centre in centres if centre is not None]
+
+	def badge_at(self, pixel: Vector) -> Snag | None:
+		"""Return the snag whose badge is under ``pixel``: the nearest one where badges overlap, None off them."""
+
+		radius = self.BADGE_RADIUS * self.scale
+		near = [((centre - pixel).length, snag) for snag, centre in self.badges() if (centre - pixel).length < radius]
+		return min(near, key=lambda pair: pair[0])[1] if near else None
 
 	def snags(self) -> list[Snag]:
 		"""Return the snags of the viewport's scene."""
@@ -108,6 +139,23 @@ class ViewportSnags:
 		x = max(pixel.x for pixel in seen) + gap
 		y = max(pixel.y for pixel in seen) + gap
 		return LabelBox(x, y, width, height)
+
+	def _covered(self, snag: Snag) -> bool:
+		depsgraph = self._view_layer.depsgraph if self._view_layer else None
+
+		if depsgraph is None or self._scene is None or self._xray:
+			return False
+
+		return CoverMemory.covered(self.region, self.viewpoint(), self._scene, depsgraph, snag)
+
+	@property
+	def _xray(self) -> bool:
+		shading = self._space.shading
+
+		if shading.type == "WIREFRAME":
+			return bool(shading.show_xray_wireframe)
+
+		return shading.type == "SOLID" and bool(shading.show_xray)
 
 	def font(self) -> int:
 		"""Set the label font size at the interface scale and return the font id."""
