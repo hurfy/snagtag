@@ -1,6 +1,7 @@
 """Snags without Blender: the rules, the data and the copy beside the .blend."""
 
 from .copy import ShotPath, SnagCopy
+from .draft import ChatDraft
 from .hand import HandStroke
 from .png import PngImage
 from .sight import Fade, SnagSight
@@ -10,6 +11,7 @@ from .view import Perspective, Stroke, Viewpoint, ViewPose
 
 __all__ = [
 	"Author",
+	"ChatDraft",
 	"Entry",
 	"Fade",
 	"HandStroke",

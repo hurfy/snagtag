@@ -115,7 +115,7 @@ class ViewportSnags:
 		"""Return the snags of the viewport's scene."""
 
 		assert self._scene is not None
-		return SnagStore().snags(self._scene)
+		return SnagStore().shown(self._scene)
 
 	def centre(self, snag: Snag) -> Vector | None:
 		"""Return the pixel at the middle of the snag's strokes, None when it is behind the eye."""

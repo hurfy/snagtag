@@ -25,7 +25,7 @@ class SNAGTAG_UL_snags(bpy.types.UIList):
 		index: int | None = 0,
 		flt_flag: int | None = 0,
 	) -> None:
-		"""Draw the row of snag ``item``: its status colour, number and title, and the orphan icon."""
+		"""Draw the row of snag ``item``: its status colour, number and first line, and the orphan icon."""
 
 		# The row's right-click menu finds its snag here
 		layout.context_pointer_set("snagtag_snag", item)
@@ -58,8 +58,10 @@ class SNAGTAG_PT_snags(bpy.types.Panel):
 	bl_region_type = "WINDOW"
 	bl_context = "scene"
 
+	_BIG = 1.3
+
 	def draw(self, context: bpy.types.Context) -> None:
-		"""Draw the filter and list, then the chosen snag: title, thread, message field and buttons."""
+		"""Draw the filter and list, then the chosen snag: its thread as a chat, the message field and buttons."""
 
 		layout = self.layout
 		# fake-bpy-module 5.1 does not know the add-on's scene properties
@@ -71,8 +73,13 @@ class SNAGTAG_PT_snags(bpy.types.Panel):
 		panel = scene.snagtag_panel
 		snags = scene.snagtag.snags
 
-		layout.prop(panel, "filter", text="")
-		layout.template_list("SNAGTAG_UL_snags", "", scene.snagtag, "snags", panel, "active_index", rows=4)
+		top = layout.row()
+		top.scale_y = self._BIG
+		top.prop(panel, "filter", text="")
+
+		rows = layout.column()
+		rows.scale_y = self._BIG
+		rows.template_list("SNAGTAG_UL_snags", "", scene.snagtag, "snags", panel, "active_index", rows=6)
 
 		if not 0 <= panel.active_index < len(snags):
 			return
@@ -80,7 +87,7 @@ class SNAGTAG_PT_snags(bpy.types.Panel):
 		preferences = context.preferences
 		scale = preferences.system.ui_scale if preferences else 1.0
 		width = context.region.width if context.region else 300
-		SnagSheet(width / scale).draw(layout, panel, snags[panel.active_index], confirm=True)
+		SnagSheet(width / scale).draw(layout, panel, snags[panel.active_index])
 
 
 class SnagListInput:
@@ -100,9 +107,6 @@ class SnagListInput:
 		if keyconfig is not None:
 			keymap = keyconfig.keymaps.new("Property Editor", space_type="PROPERTIES")
 			key = keymap.keymap_items.new("snagtag.delete", "DEL", "PRESS")
-			# fake-bpy-module 5.1 types the operator's properties as optional and without its own
-			properties: Any = key.properties
-			properties.confirm = False
 			cls._keys.append((keymap, key))
 
 	@classmethod
@@ -131,10 +135,10 @@ class SnagListInput:
 		for status in SnagRow(snag).choices:
 			label, _, icon = SNAGTAG_OT_set_status.BUTTONS[status]
 			button = layout.operator("snagtag.set_status", text=label, icon=icon)
-			button.snag, button.status, button.drafted = snag.number, status.value, False
+			button.snag, button.status = snag.number, status.value
 
 		button = layout.operator("snagtag.delete", text="Delete", icon="TRASH")
-		button.snag, button.confirm = snag.number, False
+		button.snag = snag.number
 
 
 CLASSES = (SNAGTAG_UL_snags, SNAGTAG_PT_snags)

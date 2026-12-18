@@ -1,22 +1,21 @@
-"""One snag laid out to read and answer: under the list in the panel, or beside its badge in the viewport."""
+"""The chosen snag under the panel's list: its thread as a chat, the field to write in and its buttons."""
 
 import textwrap
+from datetime import date
 from typing import Any
 
 import bpy
-from bpy.props import IntProperty
-from mathutils import Vector
 
-from ..core import Author, Snag
-from ..result import Result
+from ..core import Author, Entry, Snag
 from ..storage import SnagStore
-from ..viewport import SNAGTAG_GGT_badges, ViewportSnags
 from .operators import SNAGTAG_OT_set_status
 from .rows import SnagRow
 
 
 class SnagSheet:
-	"""The title, thread, answer field and buttons of one snag.
+	"""The thread, message field and buttons of one snag, laid out as a chat.
+
+	The user's messages stand on the right, the agent's on the left; Enter in the field sends the message.
 
 	Parameters
 	----------
@@ -25,29 +24,29 @@ class SnagSheet:
 	"""
 
 	_CHARACTER = 7.0
+	_SHARE = 0.8
+	_BIG = 1.4
 
 	def __init__(self, width: float) -> None:
-		self._characters = max(20, int(width / self._CHARACTER) - 4)
+		self._characters = max(16, int(width * self._SHARE / self._CHARACTER) - 4)
 
-	def draw(self, layout: bpy.types.UILayout, panel: Any, item: Any, *, confirm: bool) -> None:
-		"""Draw the snag of the list item ``item``, with the answer being written in the panel state ``panel``.
-
-		``confirm`` asks before the snag is deleted.
-		"""
+	def draw(self, layout: bpy.types.UILayout, panel: Any, item: Any) -> None:
+		"""Draw the snag of the list item ``item``, with the message being written in the panel state ``panel``."""
 
 		snag = SnagStore().load(item.number)
 		row = SnagRow(snag)
-		layout.prop(item, "title", text="", icon=row.icon)
 
 		if snag.orphan:
 			layout.label(text=f"{snag.anchor} is gone: the snag stays at its last place", icon=row.orphan_icon)
 
-		self._thread(layout.box(), snag)
-		message = layout.row(align=True)
-		message.prop(panel, "draft", text="", placeholder="Answer")
-		message.operator("snagtag.reply", text="", icon="FORWARD").snag = snag.number
+		self._thread(layout.column(), snag)
+
+		field = layout.row()
+		field.scale_y = self._BIG
+		field.prop(panel, "draft", text="", placeholder="Message, Enter sends")
 
 		buttons = layout.row(align=True)
+		buttons.scale_y = self._BIG
 
 		for status in row.choices:
 			label, _, icon = SNAGTAG_OT_set_status.BUTTONS[status]
@@ -55,75 +54,41 @@ class SnagSheet:
 			button.snag, button.status = snag.number, status.value
 
 		button = buttons.operator("snagtag.delete", text="", icon="TRASH")
-		button.snag, button.confirm = snag.number, confirm
+		button.snag = snag.number
 
-	def _thread(self, box: bpy.types.UILayout, snag: Snag) -> None:
+	def _thread(self, column: bpy.types.UILayout, snag: Snag) -> None:
 		if not snag.thread:
-			box.label(text="No messages yet")
+			column.label(text="No messages yet: say what is wrong", icon="INFO")
 			return
-
-		column = box.column(align=True)
 
 		for entry in snag.thread:
-			column.label(text=entry.byline, icon="USER" if entry.author is Author.USER else "TOOL_SETTINGS")
+			self._entry(column, entry)
 
-			for line in textwrap.wrap(entry.text, self._characters):
-				column.label(text=f"    {line}")
+	def _entry(self, column: bpy.types.UILayout, entry: Entry) -> None:
+		meta = entry.caption(date.today().isoformat())
 
-
-class SNAGTAG_OT_card(bpy.types.Operator):
-	"""Open the snag beside its badge: read its thread, answer it, close it"""
-
-	bl_idname = "snagtag.card"
-	bl_label = "Snag"
-	bl_options = {"INTERNAL"}  # noqa: RUF012 - fake-bpy-module declares it on instances
-
-	_WIDTH = 320
-
-	snag: IntProperty(  # type: ignore[valid-type]
-		name="Snag",
-		description="The snag to open; 0 for the one whose badge is under the mouse",
-		options={"HIDDEN", "SKIP_SAVE"},
-	)
-
-	def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
-		viewport = ViewportSnags(context)
-
-		if not self.snag and viewport.ready:
-			pointed = viewport.badge_at(Vector((event.mouse_region_x, event.mouse_region_y)))
-			self.snag = pointed.number if pointed else 0
-
-		# A right click off the badges belongs to the active tool
-		if not self.snag:
-			return {"CANCELLED", "PASS_THROUGH"}
-
-		if context.region is not None:
-			SNAGTAG_GGT_badges.hush(context.region, self.snag)
-
-		# fake-bpy-module 5.1 types the window manager as optional
-		manager: Any = context.window_manager
-		result: Result = manager.invoke_popup(self, width=self._WIDTH)
-		return result
-
-	def draw(self, context: bpy.types.Context) -> None:
-		layout = self.layout
-		# fake-bpy-module 5.1 does not know the add-on's scene properties
-		scene: Any = context.scene
-
-		if layout is None or scene is None:
+		if not entry.text.strip():
+			line = column.row()
+			line.alignment = "CENTER"
+			line.enabled = False
+			line.label(text=meta)
 			return
 
-		item = next((item for item in scene.snagtag.snags if item.number == self.snag), None)
+		# The user's bubble keeps the left fifth empty, the agent's the right fifth
+		mine = entry.author is Author.USER
+		split = column.split(factor=1.0 - self._SHARE if mine else self._SHARE)
 
-		if item is None:
-			layout.label(text="The snag is gone")
-			return
+		if mine:
+			split.column()
 
-		# The list's choice stays: choosing the snag there would turn the view to it
-		SnagSheet(self._WIDTH).draw(layout, scene.snagtag_panel, item, confirm=False)
+		bubble = split.column()
+		box = bubble.box().column(align=True)
 
-	def execute(self, context: bpy.types.Context) -> Result:
-		return {"FINISHED"}
+		for paragraph in entry.text.strip().split("\n"):
+			for text in textwrap.wrap(paragraph, self._characters) or [""]:
+				box.label(text=text)
 
-
-CLASSES = (SNAGTAG_OT_card,)
+		under = bubble.row()
+		under.alignment = "RIGHT" if mine else "LEFT"
+		under.enabled = False
+		under.label(text=meta)

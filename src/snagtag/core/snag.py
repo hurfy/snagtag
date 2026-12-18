@@ -69,6 +69,18 @@ class Entry:
 		who = f"{self.author} -> {self.status}" if self.status else str(self.author)
 		return f"{who}, {self.time}"
 
+	def caption(self, today: str) -> str:
+		"""The small line under the message in a chat: ``you · 12:00``, ``agent → waiting · 12-16 09:30``.
+
+		The day shows only when it is not ``today``, an ISO date. A bare status change is only this line.
+		"""
+
+		day, _, clock = self.time.replace("T", " ").partition(" ")
+		when = clock[:5] if day == today else f"{day[5:]} {clock[:5]}".strip()
+		who = "agent" if self.author is Author.AGENT else "you"
+		status = f" → {self.status}" if self.status else ""
+		return f"{who}{status} · {when}"
+
 	def to_dict(self) -> dict[str, Any]:
 		"""Return the entry as plain JSON data."""
 
@@ -101,8 +113,6 @@ class Snag:
 	----------
 	number : int
 		Unique in the file and never reused; the snag is called ``S<number>``.
-	title : str
-		The label text, may be empty.
 	scene : str
 		Name of the scene the snag belongs to.
 	objects : list of str
@@ -110,7 +120,7 @@ class Snag:
 	status : Status
 		Where the snag is in its review.
 	thread : list of Entry
-		Messages and status changes, oldest first.
+		Messages and status changes, oldest first. The first message says what the snag is about.
 	views : list of Viewpoint
 		The views the snag was drawn from, first one first; empty for a snag made without drawing.
 	strokes : list of Stroke
@@ -133,7 +143,6 @@ class Snag:
 	}
 
 	number: int
-	title: str
 	scene: str
 	objects: list[str] = field(default_factory=list)
 	status: Status = Status.OPEN
@@ -167,10 +176,17 @@ class Snag:
 		return [stroke for stroke in self.strokes if stroke.view == view]
 
 	@property
-	def headline(self) -> str:
-		"""The number and title, as the list and the label show them."""
+	def gist(self) -> str:
+		"""The first line of the first message, empty while the thread has none."""
 
-		return f"{self.number} {self.title}".rstrip()
+		text = next((entry.text for entry in self.thread if entry.text.strip()), "")
+		return text.strip().splitlines()[0] if text.strip() else ""
+
+	@property
+	def headline(self) -> str:
+		"""The number and the gist, as the list and the label show them."""
+
+		return f"{self.number} {self.gist}".rstrip()
 
 	def change(self, author: Author, time: str, status: Status | None = None, message: str = "") -> None:
 		"""Change the status and add a message as one thread entry.
@@ -240,7 +256,6 @@ class Snag:
 		return {
 			"number": self.number,
 			"name": self.name,
-			"title": self.title,
 			"scene": self.scene,
 			"status": str(self.status),
 			"objects": list(self.objects),
@@ -253,20 +268,27 @@ class Snag:
 
 	@classmethod
 	def from_dict(cls, data: dict[str, Any]) -> Snag:
-		"""Build a snag from ``to_dict`` data; older copies keep one ``viewpoint`` or no drawing at all."""
+		"""Build a snag from ``to_dict`` data.
+
+		Older copies keep one ``viewpoint`` or no drawing at all, and a ``title``, which becomes the first message.
+		"""
 
 		views = data.get("views")
 
 		if views is None:
 			views = [data["viewpoint"]] if data.get("viewpoint") else []
 
+		thread = [Entry.from_dict(entry) for entry in data["thread"]]
+
+		if data.get("title"):
+			thread.insert(0, Entry(Author.USER, thread[0].time if thread else Entry.now(), data["title"]))
+
 		return cls(
 			number=data["number"],
-			title=data["title"],
 			scene=data["scene"],
 			objects=list(data["objects"]),
 			status=Status(data["status"]),
-			thread=[Entry.from_dict(entry) for entry in data["thread"]],
+			thread=thread,
 			views=[Viewpoint.from_dict(view) for view in views],
 			strokes=[Stroke.from_dict(stroke) for stroke in data.get("strokes", [])],
 			anchor=data.get("anchor"),

@@ -2,8 +2,8 @@
 
 The overlay draws the badges and labels; these gizmos find them under the pointer and run their operators. Gizmos
 take the pointer before the active tool does, so a badge answers to it whatever the tool: the arrow shows over it,
-a click goes to its snag, a right click opens the snag beside it, and while the pointer rests on it the snag's card
-shows its title and thread.
+a click goes to its snag, a right click opens the snag's chat, and while the pointer rests on it the snag's card
+shows its thread.
 """
 
 from collections.abc import Generator, Sequence
@@ -63,15 +63,14 @@ class SNAGTAG_GT_card(bpy.types.Gizmo):
 
 
 class SNAGTAG_GT_label(bpy.types.Gizmo):
-	"""A snag's label under the pointer: a double click edits the title."""
+	"""A snag's label under the pointer: a double click opens the snag's chat."""
 
 	bl_idname = "SNAGTAG_GT_label"
-	__slots__ = ("box", "number", "title")
+	__slots__ = ("box", "number")
 
 	def setup(self) -> None:
 		self.box = LabelBox(0.0, 0.0, 0.0, 0.0)
 		self.number = 0
-		self.title = ""
 
 	def draw(self, context: bpy.types.Context) -> None:
 		pass
@@ -83,8 +82,8 @@ class SNAGTAG_GT_label(bpy.types.Gizmo):
 class SNAGTAG_GGT_badges(bpy.types.GizmoGroup):
 	"""The badges of the snags whose viewpoint the viewport is away from, each under an invisible round button.
 
-	Over a button the pointer is the arrow, a click goes to the badge's snag and a right click opens it beside the
-	badge. Its card shows while the pointer rests there, except for the snag just opened.
+	Over a button the pointer is the arrow, a click goes to the badge's snag and a right click opens its chat. Its
+	card shows while the pointer rests there, except for the snag just opened.
 	"""
 
 	bl_idname = "SNAGTAG_GGT_badges"
@@ -94,7 +93,7 @@ class SNAGTAG_GGT_badges(bpy.types.GizmoGroup):
 	# A 2D group: the buttons are in region pixels and as big as the badges at any zoom
 	bl_options = {"PERSISTENT", "SCALE"}  # noqa: RUF012 - fake-bpy-module declares it on instances
 
-	# The snag opened beside its badge, by viewport region: its card waits until the pointer leaves the badge
+	# The snag whose chat is open, by viewport region: its card waits until the pointer leaves the badge
 	_hushed: ClassVar[dict[int, int]] = {}
 
 	_card: Any
@@ -112,7 +111,12 @@ class SNAGTAG_GGT_badges(bpy.types.GizmoGroup):
 		# The keymap outlives the add-on: enabling it again finds the clicks already there
 		if not keymap.keymap_items:
 			keymap.keymap_items.new("gizmogroup.gizmo_tweak", "LEFTMOUSE", "PRESS")
-			keymap.keymap_items.new("snagtag.card", "RIGHTMOUSE", "PRESS")
+			keymap.keymap_items.new("snagtag.chat", "RIGHTMOUSE", "PRESS")
+
+		# The right click of older versions opened a popup card, the chat took its place
+		for item in keymap.keymap_items:
+			if item.idname == "snagtag.card":
+				item.idname = "snagtag.chat"
 
 		return keymap
 
@@ -242,12 +246,9 @@ class SNAGTAG_GGT_labels(bpy.types.GizmoGroup):
 	def _aim(gizmo: Any, snag: Snag, box: LabelBox) -> None:
 		gizmo.box = box
 
-		if gizmo.number != snag.number or gizmo.title != snag.title:
+		if gizmo.number != snag.number:
 			gizmo.number = snag.number
-			gizmo.title = snag.title
-			props = gizmo.target_set_operator("snagtag.title")
-			props.snag = snag.number
-			props.title = snag.title
+			gizmo.target_set_operator("snagtag.chat").snag = snag.number
 
 
 CLASSES = (SNAGTAG_GT_card, SNAGTAG_GT_label, SNAGTAG_GGT_badges, SNAGTAG_GGT_labels)

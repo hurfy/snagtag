@@ -1,4 +1,4 @@
-"""The card beside a badge: the snag's title and thread, to read while the pointer rests on the badge."""
+"""The card beside a badge: the snag's thread, to read while the pointer rests on the badge."""
 
 import blf
 
@@ -9,20 +9,20 @@ NOON = "2026-12-17T12:00"
 
 
 def _snag() -> Snag:
-	return Snag(number=3, title="Gap", scene="Scene", objects=["Wall"])
+	return Snag(number=3, scene="Scene", objects=["Wall"])
 
 
 def _texts(snag: Snag) -> list[str]:
 	return [line.text for line in BadgeCard(snag, 1.0).lines()]
 
 
-def test_the_card_says_the_headline_then_each_entry_under_its_byline() -> None:
+def test_the_card_says_the_number_and_status_then_each_entry_under_its_byline() -> None:
 	snag = _snag()
 	snag.change(Author.AGENT, NOON, status=Status.WAITING, message="Thickened to 20 cm")
 	snag.change(Author.USER, NOON, message="Thanks")
 
 	assert _texts(snag) == [
-		"3 Gap",
+		"3 waiting",
 		"agent -> waiting, 2026-12-17T12:00",
 		"Thickened to 20 cm",
 		"user, 2026-12-17T12:00",
@@ -31,7 +31,7 @@ def test_the_card_says_the_headline_then_each_entry_under_its_byline() -> None:
 
 
 def test_a_snag_without_messages_says_so() -> None:
-	assert _texts(_snag()) == ["3 Gap", "No messages yet"]
+	assert _texts(_snag()) == ["3 open", "No messages yet"]
 
 
 def test_a_long_message_breaks_between_words_to_fit_the_card() -> None:
@@ -66,6 +66,6 @@ def test_a_long_thread_keeps_its_latest_lines() -> None:
 
 	lines = _texts(snag)
 
-	assert lines[:2] == ["3 Gap", "…"]
+	assert lines[:2] == ["3 open", "…"]
 	assert lines[-2:] == ["user, 2026-12-17T12:00", "Answer 20"]
 	assert "Answer 1" not in lines

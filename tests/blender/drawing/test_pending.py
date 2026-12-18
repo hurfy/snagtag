@@ -20,13 +20,13 @@ def stroke(view: Viewpoint) -> None:
 	PendingSnag.add_stroke(bpy.context.scene, view, [(95.0, 50.0), (110.0, 50.0)], 4.0)
 
 
-def test_strokes_from_one_view_make_one_untitled_snag(plane, top_view) -> None:
+def test_strokes_from_one_view_make_one_snag_without_messages(plane, top_view) -> None:
 	stroke(top_view())
 	stroke(top_view())
 
 	snag = PendingSnag.keep()
 
-	assert snag is not None and (snag.title, len(snag.strokes)) == ("", 2)
+	assert snag is not None and (snag.thread, len(snag.strokes)) == ([], 2)
 	assert not PendingSnag.active()
 
 

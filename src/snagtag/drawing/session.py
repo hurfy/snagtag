@@ -87,15 +87,10 @@ class SnagDrawing:
 
 		self.strokes = strokes
 
-	def finish(self, title: str = "") -> Snag:
+	def finish(self) -> Snag:
 		"""Make the snag: the objects under the strokes, most covered first, and the first of them as the anchor.
 
 		Views left without strokes by erasing or undo are dropped.
-
-		Parameters
-		----------
-		title : str, optional
-			The label text.
 		"""
 
 		covered = Counter(obj for stroke in self.strokes for obj in stroke.objects if obj is not None)
@@ -116,7 +111,7 @@ class SnagDrawing:
 		]
 
 		views = [self.views[view] for view in used]
-		return SnagStore().add(self.scene, title, objects, views, strokes, anchor)
+		return SnagStore().add(self.scene, objects, views, strokes, anchor)
 
 	@staticmethod
 	def _out_of_reach(geometry: ViewGeometry, point: Vector, centre: Vector, radius: float) -> bool:

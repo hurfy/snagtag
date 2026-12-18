@@ -7,7 +7,7 @@ import pytest
 from mathutils import Matrix
 
 import snagtag
-from snagtag.core import Perspective, Viewpoint
+from snagtag.core import Author, Entry, Perspective, Viewpoint
 from snagtag.storage import SnagStore
 
 
@@ -26,14 +26,21 @@ def empty_file() -> None:
 class SnagMaker:
 	"""Makes snags the way the drawing tool will, until the tool exists."""
 
-	def __call__(self, title: str = "", objects: tuple[str, ...] = (), scene: bpy.types.Scene | None = None) -> str:
+	def __call__(self, message: str = "", objects: tuple[str, ...] = (), scene: bpy.types.Scene | None = None) -> str:
 		scene = scene or bpy.context.scene
 
 		for name in objects:
 			if name not in bpy.data.objects:
 				scene.collection.objects.link(bpy.data.objects.new(name, None))
 
-		snag = SnagStore().add(scene, title, [bpy.data.objects[name] for name in objects])
+		store = SnagStore()
+		snag = store.add(scene, [bpy.data.objects[name] for name in objects])
+
+		# The first message says what the snag is about
+		if message:
+			snag.change(Author.USER, Entry.now(), None, message)
+			store.save(snag)
+
 		bpy.ops.ed.undo_push(message=f"Make {snag.name}")
 		return snag.name
 

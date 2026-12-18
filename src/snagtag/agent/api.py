@@ -20,7 +20,7 @@ Snagtag: the user's review snags in this file, S1, S2, ... You answer them as th
 
 import snagtag
 snagtag.find(status=None, scene=None, limit=20)
-	Snags of a scene: number, status, title, objects, thread length.
+	Snags of a scene: number, status, the first line of the first message, objects, thread length.
 	Default: every status but closed, in the current scene. status: one name or a list.
 snagtag.get(snag, detail=False)
 	One snag with its thread. snag: "S3" or 3.
@@ -94,7 +94,7 @@ class AgentApi:
 		"""
 
 		found = self._store.load(SnagNumber.parse(snag))
-		lines = [f"{found.name} {found.status} {self._title(found)} in scene '{found.scene}' | {self._objects(found)}"]
+		lines = [f"{found.name} {found.status} {self._gist(found)} in scene '{found.scene}' | {self._objects(found)}"]
 
 		if found.orphan:
 			lines[0] += f" | orphan: {found.anchor} is gone; update(move_to=...) moves the snag"
@@ -184,7 +184,7 @@ class AgentApi:
 		thread = self._count(len(snag.thread), "entry", "entries")
 		views = f" | views: {len(snag.views)}" if len(snag.views) > 1 else ""
 		orphan = " | orphan" if snag.orphan else ""
-		return f"{snag.name} {snag.status} {self._title(snag)} | {self._objects(snag)} | {thread}{views}{orphan}"
+		return f"{snag.name} {snag.status} {self._gist(snag)} | {self._objects(snag)} | {thread}{views}{orphan}"
 
 	def _drawing(self, snag: Snag) -> list[str]:
 		if not snag.views:
@@ -238,8 +238,8 @@ class AgentApi:
 		return "(" + ", ".join(f"{round(value, 3) + 0.0:g}" for value in (vector.x, vector.y, vector.z)) + ")"
 
 	@staticmethod
-	def _title(snag: Snag) -> str:
-		return f'"{snag.title}"' if snag.title else "(no title)"
+	def _gist(snag: Snag) -> str:
+		return f'"{snag.gist}"' if snag.gist else "(no message)"
 
 	@staticmethod
 	def _objects(snag: Snag) -> str:

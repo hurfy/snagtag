@@ -1,7 +1,7 @@
 """Snags kept in the scene data of the open file, so they save with the .blend and follow undo."""
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import bpy
 
@@ -15,7 +15,11 @@ class SnagStore:
 
 	Numbers are unique in the file: a new snag takes the highest number any scene ever gave plus one, so a deleted
 	snag's number is not given again.
+
+	The viewport reads the snags at every redraw: ``shown`` keeps what it read until the snags or the scene change.
 	"""
+
+	_shown: ClassVar[dict[int, list[Snag]]] = {}
 
 	def scene(self, name: str | None = None) -> bpy.types.Scene:
 		"""Return the scene called ``name``, the current one for None.
@@ -44,7 +48,6 @@ class SnagStore:
 	def add(
 		self,
 		scene: bpy.types.Scene,
-		title: str,
 		objects: Sequence[bpy.types.Object],
 		views: Sequence[Viewpoint] = (),
 		strokes: Sequence[Stroke] = (),
@@ -56,8 +59,6 @@ class SnagStore:
 		----------
 		scene : bpy.types.Scene
 			The scene the snag belongs to.
-		title : str
-			The label text, may be empty.
 		objects : sequence of bpy.types.Object
 			The objects the snag covers; the snag follows them when they are renamed.
 		views : sequence of Viewpoint, optional
@@ -68,6 +69,7 @@ class SnagStore:
 			The object the snag moves with.
 		"""
 
+		self.forget()
 		scenes = self._scenes()
 		number = max(self._data(other).last_number for other in scenes) + 1
 
@@ -76,7 +78,6 @@ class SnagStore:
 
 		data = self._data(scene).snags.add()
 		data.number = number
-		data.title = title
 		data.status = Status.OPEN.value
 
 		for obj in objects:
@@ -109,6 +110,7 @@ class SnagStore:
 			The objects the snag covers from now on.
 		"""
 
+		self.forget()
 		scene, data = self._find(number)
 		data.viewpoint.drawn = False
 		data.viewpoint.local_view.clear()
@@ -143,6 +145,22 @@ class SnagStore:
 
 		return sorted((self._snag(scene, data) for data in self._data(scene).snags), key=lambda snag: snag.number)
 
+	def shown(self, scene: bpy.types.Scene) -> list[Snag]:
+		"""Return the snags of ``scene`` as ``snags`` does, read again only after ``forget``; do not change them."""
+
+		key = scene.as_pointer()
+
+		if key not in self._shown:
+			self._shown[key] = self.snags(scene)
+
+		return self._shown[key]
+
+	@classmethod
+	def forget(cls) -> None:
+		"""Drop what ``shown`` read: a snag, an object or the file changed."""
+
+		cls._shown.clear()
+
 	def all(self) -> list[Snag]:
 		"""Return the snags of every scene in number order."""
 
@@ -162,10 +180,10 @@ class SnagStore:
 		return self._snag(scene, data)
 
 	def save(self, snag: Snag) -> None:
-		"""Write the status, title and new thread entries of ``snag`` back to the scene data."""
+		"""Write the status and new thread entries of ``snag`` back to the scene data."""
 
+		self.forget()
 		scene, data = self._find(snag.number)
-		data.title = snag.title
 		data.status = snag.status.value
 		self._remember(scene, data.anchor)
 
@@ -173,16 +191,26 @@ class SnagStore:
 			if ref.object is not None:
 				ref.name = ref.object.name
 
+		# The title of an older snag, read as its first message, becomes one
+		if data.title:
+			self._write_entry(data.thread.add(), snag.thread[0])
+			data.thread.move(len(data.thread) - 1, 0)
+			data.title = ""
+
 		for entry in snag.thread[len(data.thread) :]:
-			item = data.thread.add()
-			item.author = entry.author.value
-			item.time = entry.time
-			item.text = entry.text
-			item.status = entry.status.value if entry.status else ""
+			self._write_entry(data.thread.add(), entry)
+
+	@staticmethod
+	def _write_entry(item: Any, entry: Entry) -> None:
+		item.author = entry.author.value
+		item.time = entry.time
+		item.text = entry.text
+		item.status = entry.status.value if entry.status else ""
 
 	def delete(self, number: int) -> None:
 		"""Remove snag ``number``; its number is not given again."""
 
+		self.forget()
 		scene, data = self._find(number)
 		snags = self._data(scene).snags
 		snags.remove(list(snags).index(data))
@@ -284,16 +312,20 @@ class SnagStore:
 
 	@staticmethod
 	def _snag(scene: bpy.types.Scene, data: SnagData) -> Snag:
+		thread = [
+			Entry(Author(item.author), item.time, item.text, Status(item.status) if item.status else None)
+			for item in data.thread
+		]
+
+		if data.title:
+			thread.insert(0, Entry(Author.USER, thread[0].time if thread else Entry.now(), data.title))
+
 		return Snag(
 			number=data.number,
-			title=data.title,
 			scene=scene.name,
 			objects=[SnagStore._name(ref) for ref in data.objects],
 			status=Status(data.status),
-			thread=[
-				Entry(Author(item.author), item.time, item.text, Status(item.status) if item.status else None)
-				for item in data.thread
-			],
+			thread=thread,
 			views=SnagStore._views(data),
 			strokes=[SnagStore._stroke(stroke) for stroke in data.strokes],
 			anchor=SnagStore._name(data.anchor) if data.anchor.name else None,

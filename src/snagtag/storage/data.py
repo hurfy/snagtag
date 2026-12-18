@@ -65,6 +65,7 @@ class SnagData(bpy.types.PropertyGroup):
 	"""One snag in the scene data."""
 
 	number: IntProperty()  # type: ignore[valid-type]
+	# The label of snags kept before the first message said what a snag is about; read as that message
 	title: StringProperty()  # type: ignore[valid-type]
 	status: EnumProperty(items=[(status.value, status.value, "") for status in Status])  # type: ignore[valid-type]
 	objects: CollectionProperty(type=SnagObjectData)  # type: ignore[valid-type]

@@ -1,4 +1,4 @@
-"""The card beside a badge while the pointer rests on it: the snag's title and thread, to read."""
+"""The card beside a badge while the pointer rests on it: the snag's thread, to read."""
 
 from dataclasses import dataclass
 
@@ -34,7 +34,7 @@ class CardLine:
 
 
 class BadgeCard:
-	"""The title and thread of a snag on a dark card beside its badge, in pixel coordinates.
+	"""The thread of a snag on a dark card beside its badge, in pixel coordinates.
 
 	Parameters
 	----------
@@ -65,7 +65,7 @@ class BadgeCard:
 		self._scale = scale
 
 	def lines(self) -> list[CardLine]:
-		"""Return what the card says: the headline in the status colour, then each entry's byline and message.
+		"""Return what the card says: the number and status in the status colour, then each entry's byline and message.
 
 		Lines are broken to fit the card. A thread too long for the card keeps its latest lines after a line that
 		says the earlier ones are left out.
@@ -73,7 +73,8 @@ class BadgeCard:
 
 		colour = StatusPalette.colour(self._snag.status)
 		headline = [
-			CardLine(text, self._TITLE_SIZE, colour) for text in self._wrap(self._snag.headline, self._TITLE_SIZE)
+			CardLine(text, self._TITLE_SIZE, colour)
+			for text in self._wrap(f"{self._snag.number} {self._snag.status}", self._TITLE_SIZE)
 		]
 		thread: list[CardLine] = []
 

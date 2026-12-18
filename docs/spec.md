@@ -39,8 +39,8 @@ Every status change is a thread entry.
   snag.
 - A snag can hold several views. Turning the view and drawing again adds the new view to the same snag; a view left
   without strokes by erasing or undo is dropped. Erasing touches only the strokes of the current view.
-- Enter keeps the snag and opens a field for its title. Escape drops the whole snag. Switching to another tool keeps
-  the snag.
+- Enter keeps the snag and opens its chat: the first message says what is wrong. Escape drops the whole snag.
+  Switching to another tool keeps the snag.
 - Strokes, dots and badges are drawn smooth, with soft edges, at any thickness.
 - Each stroke lies flat, facing the view, at the depth of the nearest surface it touches: a ring around a post
   stays at the post, a dot lies on its surface. A stroke over no surface lies at the depth of the 3D cursor. Hidden
@@ -51,7 +51,8 @@ Every status change is a thread entry.
 
 ## Seeing snags
 
-- While the view matches one of a snag's views, the strokes drawn from that view and the label are shown.
+- While the view matches one of a snag's views, the strokes drawn from that view and the label are shown:
+  the number and the first line of the first message.
 - Any navigation away from the viewpoint fades the drawings out, and every snag shows as a badge: an outline circle
   with the snag number (`1`, `2`, ...) at the centre of its drawing on the surface. The user sees snag numbers
   without a prefix everywhere; only the agent API names snags `S1`, `S2`, ...
@@ -59,30 +60,46 @@ Every status change is a thread entry.
   `waiting` badge is dashed, the rest are solid. Closed snags are not drawn.
 - Over a badge the pointer turns into the plain arrow with any tool, the Snag brush included, and the badge takes
   the click instead of the tool. Holding Shift or Ctrl lets the click through to the tool.
-- Hovering a badge shows a card beside it: the number, the title and the thread, read-only.
+- Hovering a badge shows a card beside it: the number, the status and the thread, read-only.
 - Left click on a badge moves the view smoothly to the snag's first view. A snag drawn in Local View enters Local View
   with its isolated objects; a snag drawn outside leaves Local View.
-- Right click on a badge opens the snag beside it, like a context menu: its title, the thread, the answer field,
-  Close or Return to Open, Delete. It closes like Blender's own menus: a click outside or Esc, or leaving it when
-  the Close Menu on Leave preference is on.
+- Right click on a badge, or a double click on a label, opens the snag's chat.
 - In Local View only the snags whose objects are visible show their badges.
 - A badge hides while the model covers its whole drawing, so a crowded model shows only the snags in sight. X-ray
   shows every badge. Hidden objects and objects shown as wire or bounds do not cover.
 - A toggle in the viewport Overlays popover, next to Annotations, hides all snags.
 
+## Chat
+
+A snag has no title and no separate comments: everything is said in its chat, and the first message is what the
+snag is about.
+
+- The chat is a rounded window in the viewport corner, beside the sidebar, in Blender's dark greys: a top bar with
+  `Snag #N`, a pill tinted with the status colour and the buttons; the thread below it; a bottom bar with the
+  message field and a Send button. The user's messages sit on the right in Blender's selection blue, the agent's on
+  the left in grey; a status change shows as a caption with its author and time. A long thread scrolls with the
+  wheel. A button shows what it does in a tip over it.
+- Enter sends, Shift+Enter starts a new line, Ctrl+V pastes, Ctrl+Backspace erases a word. An unsent message is
+  kept per snag until the chat opens again.
+- Buttons on the window: Close or Return to Open by the status, Delete, the previous and next view of a snag drawn
+  from several sides, dismiss, and Send (dimmed while the field is empty). Return to Open sends the typed message with it and refuses without one.
+- Esc or a click outside closes the chat; the click goes on to the viewport. Opening another file closes it too.
+
 ## Scene panel
 
 A Snagtag panel in the Scene tab of the Properties editor:
 
-- the list of the scene's snags, a row a number and a title, with a status filter (closed ones only in the archive
+- the list of the scene's snags, a row a number and the first line of the first message, with a status filter (closed ones only in the archive
   filter);
 - clicking a row moves the viewport to the snag;
 - the right-click menu of a row offers the snag's answers: close, return to `open`, delete; the Delete key over the
   list deletes the chosen snag;
-- the selected snag's title (editable), thread and a field for a short message;
+- the selected snag's thread as a chat and a message field: Enter sends;
 - buttons to close, return to `open` and delete.
 
-The title can also be edited by double-clicking the label in the viewport.
+Deleting never asks first, from the panel, the list or the chat: Ctrl+Z brings the snag back.
+
+The filter, the list, the field and the buttons are drawn larger than Blender's default rows.
 
 ## Objects that change
 
@@ -108,7 +125,7 @@ default with a detailed option, readable ids, errors that say what to do.
 
 | Function | Does |
 |---|---|
-| `find(status=None, scene=None, limit=20)` | concise list: number, status, objects, title, thread length. Default: everything not closed in the current scene |
+| `find(status=None, scene=None, limit=20)` | concise list: number, status, objects, the first line of the first message, thread length. Default: everything not closed in the current scene |
 | `get(snag, detail=False)` | the snag with its thread; `detail=True` adds the viewpoint, strokes and anchor |
 | `show(snag, orbit=0.0, view=1)` | renders one of the snag's views off screen with the strokes drawn from it, saves a PNG and returns its path; the user's view does not move. A Local View shot shows only its isolated objects. `orbit` turns the view around the drawing in degrees; `view` picks the view of a snag drawn from several (`views: N` in `get`), from 1 |
 | `update(snag, status=None, message=None, move_to=None)` | changes the status, adds a thread message and moves the anchor in one call |

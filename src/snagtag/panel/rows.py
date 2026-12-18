@@ -42,7 +42,7 @@ class SnagFilter:
 
 
 class SnagRow:
-	"""One row of the list: the snag's number and title, its status colour, the orphan icon and its answers.
+	"""One row of the list: the snag's number and first line, its status colour, the orphan icon and its answers.
 
 	Parameters
 	----------
@@ -63,7 +63,7 @@ class SnagRow:
 
 	@property
 	def text(self) -> str:
-		"""The number and title."""
+		"""The number and the first line of the first message."""
 
 		return self._snag.headline
 

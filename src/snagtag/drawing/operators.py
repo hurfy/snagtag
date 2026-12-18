@@ -3,12 +3,11 @@
 from typing import Any, ClassVar
 
 import bpy
-from bpy.props import FloatProperty, IntProperty, StringProperty
+from bpy.props import FloatProperty
 from mathutils import Vector
 
 from ..core import HandStroke, Status, Viewpoint
 from ..result import Result
-from ..storage import SnagStore
 from ..viewport import SnagOverlay, ViewpointReader
 from ..viewport.painter import StrokePainter
 from ..viewport.palette import StatusPalette
@@ -205,7 +204,7 @@ class SNAGTAG_OT_undo_stroke(bpy.types.Operator):
 
 
 class SNAGTAG_OT_finish(ViewportOperator, bpy.types.Operator):
-	"""Keep the snag being drawn, with the view of its first stroke, and ask its title."""
+	"""Keep the snag being drawn and open its chat to say what is wrong."""
 
 	bl_idname = "snagtag.finish"
 	bl_label = "Finish Snag"
@@ -222,7 +221,7 @@ class SNAGTAG_OT_finish(ViewportOperator, bpy.types.Operator):
 			return {"CANCELLED"}
 
 		operators: Any = bpy.ops
-		operators.snagtag.title("INVOKE_DEFAULT", snag=snag.number)
+		operators.snagtag.chat("INVOKE_DEFAULT", snag=snag.number)
 		return {"FINISHED"}
 
 
@@ -246,40 +245,10 @@ class SNAGTAG_OT_drop(ViewportOperator, bpy.types.Operator):
 		return {"FINISHED"}
 
 
-class SNAGTAG_OT_title(bpy.types.Operator):
-	"""Name a snag just drawn; without a title it is kept as it is."""
-
-	bl_idname = "snagtag.title"
-	bl_label = "Snag Title"
-	bl_options = {"INTERNAL", "UNDO"}  # noqa: RUF012 - fake-bpy-module declares it on instances
-
-	snag: IntProperty(options={"HIDDEN", "SKIP_SAVE"})  # type: ignore[valid-type]
-	title: StringProperty(name="Title", options={"SKIP_SAVE"})  # type: ignore[valid-type]
-
-	def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
-		manager: Any = context.window_manager
-		result: Result = manager.invoke_props_dialog(self, title=f"Title of snag {self.snag}", confirm_text="Save")
-		return result
-
-	def draw(self, context: bpy.types.Context) -> None:
-		layout = self.layout
-		assert layout is not None
-		layout.activate_init = True
-		layout.prop(self, "title", text="")
-
-	def execute(self, context: bpy.types.Context) -> Result:
-		store = SnagStore()
-		snag = store.load(self.snag)
-		snag.title = self.title.strip()
-		store.save(snag)
-		return {"FINISHED"}
-
-
 CLASSES = (
 	SNAGTAG_OT_draw,
 	SNAGTAG_OT_erase,
 	SNAGTAG_OT_undo_stroke,
 	SNAGTAG_OT_finish,
 	SNAGTAG_OT_drop,
-	SNAGTAG_OT_title,
 )

@@ -1,5 +1,7 @@
 """Where a snag's drawing is in the scene now: the strokes follow the anchor wherever it went."""
 
+from typing import ClassVar
+
 from mathutils import Matrix, Vector
 
 from ..core import Snag
@@ -14,7 +16,13 @@ class SnagPlacement:
 	snag : Snag
 		Its strokes are in the local coordinates of its anchor, or in world coordinates without one;
 		its anchor matrix says where the anchor is.
+
+	The viewport asks at every redraw for the same snags, which the store keeps until they change: their world
+	strokes are kept as long as the snag object is the same one.
 	"""
+
+	_KEPT = 512
+	_kept: ClassVar[dict[tuple[int, int | None], tuple[Snag, list[tuple[list[Vector], float]]]]] = {}
 
 	def __init__(self, snag: Snag) -> None:
 		matrix = snag.anchor_matrix
@@ -24,8 +32,21 @@ class SnagPlacement:
 	def strokes(self, view: int | None = None) -> list[tuple[list[Vector], float]]:
 		"""Return each stroke as world points and its width in pixels: those of the snag's view ``view``, or all."""
 
+		key = (id(self._snag), view)
+		kept = self._kept.get(key)
+
+		if kept is not None and kept[0] is self._snag:
+			return kept[1]
+
 		strokes = self._snag.strokes if view is None else self._snag.strokes_of(view)
-		return [([self._to_world @ Vector(point) for point in stroke.points], stroke.thickness) for stroke in strokes]
+		world = [([self._to_world @ Vector(point) for point in stroke.points], stroke.thickness) for stroke in strokes]
+
+		if len(self._kept) >= self._KEPT:
+			self._kept.clear()
+
+		# The snag stays in the entry, so its id is not given to another object while the entry lives
+		self._kept[key] = (self._snag, world)
+		return world
 
 	def samples(self, count: int) -> list[Vector]:
 		"""Return up to ``count`` points spread evenly along the drawing of the first view, its ends among them."""

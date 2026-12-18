@@ -7,7 +7,7 @@ import bpy
 import pytest
 
 import snagtag
-from snagtag.core import SnagError
+from snagtag.core import Author, SnagError
 from snagtag.storage import SnagStore
 
 
@@ -56,7 +56,7 @@ def test_ctrl_z_undoes_the_agents_last_change(make_snag) -> None:
 	bpy.ops.ed.undo()
 
 	assert SnagStore().load(1).status == "open"
-	assert SnagStore().load(1).thread == []
+	assert [entry.text for entry in SnagStore().load(1).thread] == ["Gap"]
 
 
 def test_snags_survive_saving_and_reopening(make_snag, tmp_path: Path) -> None:
@@ -68,8 +68,22 @@ def test_snags_survive_saving_and_reopening(make_snag, tmp_path: Path) -> None:
 	bpy.ops.wm.open_mainfile(filepath=str(blend))
 
 	snag = SnagStore().load(1)
-	assert (snag.title, snag.status, snag.objects) == ("Gap", "question", ["Wall"])
-	assert snag.thread[0].text == "Which side?"
+	assert (snag.gist, snag.status, snag.objects) == ("Gap", "question", ["Wall"])
+	assert snag.thread[1].text == "Which side?"
+
+
+def test_the_title_of_an_older_snag_is_read_and_saved_as_its_first_message(make_snag) -> None:
+	make_snag()
+	snagtag.update("S1", status="wip", message="On it")
+	data = bpy.context.scene.snagtag.snags[0]
+	data.title = "Gap"
+
+	snag = SnagStore().load(1)
+	SnagStore().save(snag)
+
+	assert [(entry.author, entry.text) for entry in snag.thread] == [(Author.USER, "Gap"), (Author.AGENT, "On it")]
+	assert SnagStore().load(1) == snag
+	assert data.title == ""
 
 
 def test_saving_writes_the_copy_beside_the_blend(make_snag, tmp_path: Path) -> None:
@@ -98,3 +112,23 @@ def test_a_snag_follows_its_renamed_object(make_snag) -> None:
 	bpy.data.objects["Wall"].name = "Wall.north"
 
 	assert SnagStore().load(1).objects == ["Wall.north"]
+
+
+def test_the_viewport_reads_the_snags_again_only_after_a_change(make_snag) -> None:
+	scene = bpy.context.scene
+	make_snag("Gap")
+	store = SnagStore()
+
+	first = store.shown(scene)
+
+	assert store.shown(scene) is first
+
+	store.delete(1)
+
+	assert store.shown(scene) == []
+	make_snag("Roof")
+	assert [snag.number for snag in store.shown(scene)] == [2]
+
+	SnagStore.forget()
+
+	assert store.shown(scene) is not first

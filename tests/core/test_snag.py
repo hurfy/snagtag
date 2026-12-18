@@ -2,13 +2,13 @@
 
 import pytest
 
-from snagtag.core import Author, Snag, SnagError, Status
+from snagtag.core import Author, Entry, Snag, SnagError, Status
 
 NOON = "2026-12-17T12:00"
 
 
 def open_snag() -> Snag:
-	return Snag(number=3, title="Wall too thin", scene="Scene", objects=["Wall"])
+	return Snag(number=3, scene="Scene", objects=["Wall"])
 
 
 def test_a_new_snag_is_open_and_named_by_its_number() -> None:
@@ -117,3 +117,38 @@ def test_a_snag_survives_its_dict_form() -> None:
 	again = Snag.from_dict(snag.to_dict())
 
 	assert again == snag
+
+
+def test_the_first_line_of_the_first_message_says_what_the_snag_is_about() -> None:
+	snag = open_snag()
+	snag.change(Author.AGENT, NOON, status=Status.WIP)
+	snag.change(Author.USER, NOON, message="Wall too thin\nat the window")
+	snag.change(Author.USER, NOON, message="Still thin")
+
+	assert snag.gist == "Wall too thin"
+	assert snag.headline == "3 Wall too thin"
+
+
+def test_a_snag_without_messages_is_headed_by_its_number() -> None:
+	assert (open_snag().gist, open_snag().headline) == ("", "3")
+
+
+def test_the_title_of_an_older_snag_becomes_its_first_message() -> None:
+	snag = open_snag()
+	snag.change(Author.AGENT, NOON, status=Status.WIP, message="Looking at it")
+	data = {**snag.to_dict(), "title": "Wall too thin"}
+
+	thread = Snag.from_dict(data).thread
+
+	assert [(entry.author, entry.time, entry.text) for entry in thread] == [
+		(Author.USER, NOON, "Wall too thin"),
+		(Author.AGENT, NOON, "Looking at it"),
+	]
+
+
+def test_the_caption_of_a_message_says_who_the_status_and_the_time_with_the_day_unless_today() -> None:
+	today = Entry(Author.USER, "2026-12-17 12:00", "Gap")
+	earlier = Entry(Author.AGENT, "2026-12-16T09:30", "Done", Status.WAITING)
+
+	assert today.caption("2026-12-17") == "you · 12:00"
+	assert earlier.caption("2026-12-17") == "agent → waiting · 12-16 09:30"

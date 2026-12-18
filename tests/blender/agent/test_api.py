@@ -15,8 +15,8 @@ def test_find_lists_what_is_not_closed_in_the_current_scene(make_snag) -> None:
 
 	assert snagtag.find().splitlines() == [
 		"2 snags in scene 'Scene' (open, wip, question, waiting):",
-		'S1 open "Wall too thin" | Wall, Roof | 0 entries',
-		"S2 wip (no title) | no objects | 1 entry",
+		'S1 open "Wall too thin" | Wall, Roof | 1 entry',
+		"S2 wip (no message) | no objects | 1 entry",
 	]
 
 
@@ -25,7 +25,7 @@ def test_find_filters_by_status(make_snag) -> None:
 	make_snag("Roof")
 	snagtag.update("S2", status="waiting", message="Fixed")
 
-	assert snagtag.find(status="waiting").splitlines()[1:] == ['S2 waiting "Roof" | no objects | 1 entry']
+	assert snagtag.find(status="waiting").splitlines()[1:] == ['S2 waiting "Roof" | no objects | 2 entries']
 	assert snagtag.find(status=["open", "waiting"]).count("\nS") == 2
 
 
@@ -61,6 +61,7 @@ def test_get_shows_the_snag_with_its_thread(make_snag) -> None:
 	assert snagtag.get("s1").splitlines() == [
 		"S1 question \"Gap\" in scene 'Scene' | Wall",
 		"thread:",
+		"  user: Gap",
 		"  agent -> question: Left or right?",
 	]
 
@@ -108,10 +109,10 @@ def test_get_in_detail_adds_the_viewpoint_the_anchor_and_the_strokes_in_world_co
 	isolated = top_view(local_view=("Plane",))
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(isolated, [(100.0, 50.0), (110.0, 50.0)], thickness=4.0)
-	drawing.finish("Gap")
+	drawing.finish()
 
 	assert snagtag.get("S1", detail=True).splitlines()[:5] == [
-		"S1 open \"Gap\" in scene 'Scene' | Plane",
+		"S1 open (no message) in scene 'Scene' | Plane",
 		"viewpoint: persp, eye (0, 0, 10) looking at (0, 0, 0), lens 50 mm, 200x100 px; local view: Plane",
 		"anchor: Plane; the strokes follow it",
 		"strokes, world coordinates:",

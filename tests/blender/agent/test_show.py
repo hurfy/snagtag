@@ -6,8 +6,9 @@ import bpy
 import pytest
 
 import snagtag
-from snagtag.core import SnagError, Status
+from snagtag.core import Author, Entry, SnagError, Status
 from snagtag.drawing import SnagDrawing
+from snagtag.storage import SnagStore
 from snagtag.viewport.palette import StatusPalette
 
 
@@ -25,10 +26,16 @@ class Shot:
 		return tuple(self._pixels[start : start + 4])
 
 
-def draw(view, title: str = "", pixels=((95.0, 50.0), (110.0, 50.0))) -> str:
+def draw(view, message: str = "", pixels=((95.0, 50.0), (110.0, 50.0))) -> str:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(view, list(pixels), thickness=4.0)
-	return drawing.finish(title).name
+	snag = drawing.finish()
+
+	if message:
+		snag.change(Author.USER, Entry.now(), None, message)
+		SnagStore().save(snag)
+
+	return snag.name
 
 
 def save(tmp_path: Path) -> Path:

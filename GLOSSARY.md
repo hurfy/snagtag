@@ -6,8 +6,8 @@ tape during a walkthrough, so that an agent can read them, answer and fix them.
 ## Language
 
 **Snag**:
-One remark of the user about one problem in the scene: one or more viewpoints, optional strokes, an optional label
-and a thread. Only the user makes snags; the agent answers and fixes them.
+One remark of the user about one problem in the scene: one or more viewpoints, optional strokes and a thread;
+the first message of the thread says what the snag is about. Only the user makes snags; the agent answers and fixes them.
 _Avoid_: Note, mark, annotation, comment, pin, issue
 
 **Viewpoint**:
@@ -24,12 +24,16 @@ A freehand line of a snag drawn in the scene: a dot, an arrow, a circle around a
 _Avoid_: Annotation, drawing, sketch
 
 **Label**:
-The strip of tape with the snag's text, stuck to a point in the scene.
-_Avoid_: Tag, sticker, note, caption
+The strip of tape beside a snag's strokes at its viewpoint: the number and the first line of the first message.
+_Avoid_: Tag, sticker, note, caption, title
 
 **Thread**:
 The short messages of a snag, from the user and from the agent, and its status changes, in order.
-_Avoid_: Comments, chat, history
+_Avoid_: Comments, history
+
+**Chat**:
+The window where the user reads a snag's thread and writes to it.
+_Avoid_: Card, popup, comment box
 
 **Orphan**:
 A snag whose object is gone; it stays where the object last was.

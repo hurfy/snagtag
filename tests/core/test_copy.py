@@ -19,8 +19,9 @@ def test_an_unsaved_file_has_no_copy() -> None:
 
 
 def test_the_copy_holds_every_snag_and_reads_back(tmp_path: Path) -> None:
-	first = Snag(number=1, title="Gap", scene="Scene", objects=["Wall"])
-	second = Snag(number=4, title="", scene="Yard")
+	first = Snag(number=1, scene="Scene", objects=["Wall"])
+	first.change(Author.USER, "2026-12-17T11:00", message="Gap")
+	second = Snag(number=4, scene="Yard")
 	second.change(Author.AGENT, "2026-12-17T12:00", status=Status.WIP)
 	path = SnagCopy.path_for(str(tmp_path / "house.blend"))
 	assert path is not None

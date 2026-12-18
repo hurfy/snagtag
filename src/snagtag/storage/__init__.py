@@ -29,9 +29,22 @@ def _remember_places_after_move(_scene: bpy.types.Scene, depsgraph: bpy.types.De
 
 
 @persistent
+def _forget_shown(*_args: object) -> None:
+	SnagStore.forget()
+
+
+@persistent
 def _write_copy_after_save(filepath: str, *_args: object) -> None:
 	# Save Copy passes the copy's path while bpy.data.filepath stays the open file's
 	SnagStore().write_copy(filepath)
+
+
+_FORGETTING = (
+	bpy.app.handlers.depsgraph_update_post,
+	bpy.app.handlers.undo_post,
+	bpy.app.handlers.redo_post,
+	bpy.app.handlers.load_post,
+)
 
 
 def register() -> None:
@@ -45,10 +58,18 @@ def register() -> None:
 	bpy.app.handlers.depsgraph_update_post.append(_remember_places_after_move)
 	bpy.app.handlers.save_post.append(_write_copy_after_save)
 
+	# Anything that may change the snags or where their objects are: the viewport reads them again
+	for handlers in _FORGETTING:
+		handlers.append(_forget_shown)
+
 
 def unregister() -> None:
 	"""Undo ``register``; the scene data stays in the files."""
 
+	for handlers in _FORGETTING:
+		handlers.remove(_forget_shown)
+
+	SnagStore.forget()
 	bpy.app.handlers.save_post.remove(_write_copy_after_save)
 	bpy.app.handlers.depsgraph_update_post.remove(_remember_places_after_move)
 	bpy.app.handlers.save_pre.remove(_remember_places_before_save)

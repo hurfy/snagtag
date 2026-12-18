@@ -16,7 +16,7 @@ def gap(plane, top_view) -> str:
 	bpy.context.view_layer.update()
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(100.0, 50.0), (110.0, 50.0)], thickness=4.0)
-	return drawing.finish("Gap").name
+	return drawing.finish().name
 
 
 def strokes(snag: str) -> str:
@@ -28,7 +28,7 @@ def test_a_snag_of_a_deleted_object_stays_where_the_object_was_and_is_marked(gap
 	plane.select_set(True)
 	bpy.ops.object.delete()
 
-	assert snagtag.find().splitlines()[1] == 'S1 open "Gap" | Plane | 0 entries | orphan'
+	assert snagtag.find().splitlines()[1] == "S1 open (no message) | Plane | 0 entries | orphan"
 	assert snagtag.get(gap).splitlines()[0].endswith("| orphan: Plane is gone; update(move_to=...) moves the snag")
 	assert strokes(gap) == "  1: 2 points, 4 px, from (0, 0, -2) to (0.864, 0, -2)"
 
@@ -56,7 +56,7 @@ def test_moving_a_snag_to_an_object_anchors_it_there_without_moving_the_drawing(
 	answer = snagtag.update(gap, move_to="Wall")
 
 	assert answer == "S1 is anchored to Wall; it stays open; the thread has 0 entries"
-	assert snagtag.find().splitlines()[1] == 'S1 open "Gap" | Wall | 0 entries'
+	assert snagtag.find().splitlines()[1] == "S1 open (no message) | Wall | 0 entries"
 	assert strokes(gap) == "  1: 2 points, 4 px, from (0, 0, -2) to (0.864, 0, -2)"
 
 	bpy.data.objects["Wall"].location.z += 1.0

@@ -61,7 +61,6 @@ def test_a_camera_viewpoint_matches_by_the_camera_view() -> None:
 def test_a_drawn_snag_keeps_its_views_strokes_and_anchor_in_the_dict_form() -> None:
 	snag = Snag(
 		1,
-		"Gap",
 		"Scene",
 		["Wall"],
 		views=[replace(FRONT, local_view=("Wall",)), replace(FRONT, location=(5.0, 0.0, 0.0))],
@@ -78,7 +77,7 @@ def test_a_drawn_snag_keeps_its_views_strokes_and_anchor_in_the_dict_form() -> N
 
 
 def test_a_snag_drawn_before_views_reads_its_one_viewpoint_as_its_first_view() -> None:
-	data = Snag(1, "Gap", "Scene", views=[FRONT], strokes=[Stroke(((0.0, 0.0, 1.0),), 3.0)]).to_dict()
+	data = Snag(1, "Scene", views=[FRONT], strokes=[Stroke(((0.0, 0.0, 1.0),), 3.0)]).to_dict()
 	data["viewpoint"] = data.pop("views")[0]
 	del data["strokes"][0]["view"]
 
@@ -88,12 +87,12 @@ def test_a_snag_drawn_before_views_reads_its_one_viewpoint_as_its_first_view() -
 
 
 def test_a_snag_from_an_older_copy_has_no_drawing() -> None:
-	data = Snag(1, "Gap", "Scene").to_dict()
+	data = Snag(1, "Scene").to_dict()
 
 	for key in ("views", "strokes", "anchor"):
 		del data[key]
 
-	assert Snag.from_dict(data) == Snag(1, "Gap", "Scene")
+	assert Snag.from_dict(data) == Snag(1, "Scene")
 
 
 def test_a_moved_viewpoint_sees_the_moved_scene_as_before() -> None:

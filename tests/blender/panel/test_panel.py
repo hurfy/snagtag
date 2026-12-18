@@ -43,41 +43,49 @@ def test_the_list_shows_the_snags_still_in_work_and_the_archive_the_closed_ones(
 
 def test_a_row_shows_the_status_colour_and_marks_an_orphan(plane, top_view) -> None:
 	scene = bpy.context.scene
-	SnagStore().add(scene, "Gap", [plane], [top_view()], [Stroke(((0.0, 0.0, 0.0),), 3.0)], plane)
+	SnagStore().add(scene, [plane], [top_view()], [Stroke(((0.0, 0.0, 0.0),), 3.0)], plane)
 	kept = SnagRow(SnagStore().load(1))
 	scene.collection.objects.unlink(plane)
 	orphan = SnagRow(SnagStore().load(1))
 
-	assert (kept.text, kept.icon, kept.orphan_icon) == ("1 Gap", "STRIP_COLOR_05", "NONE")
+	assert (kept.text, kept.icon, kept.orphan_icon) == ("1", "STRIP_COLOR_05", "NONE")
 	assert orphan.orphan_icon == "UNLINKED"
 
 
-def test_an_answer_from_the_panel_goes_into_the_thread_and_clears_the_message(make_snag) -> None:
+def test_a_row_shows_the_first_line_of_the_first_message(make_snag) -> None:
+	make_snag("Gap at the door\nleft side")
+
+	assert SnagRow(SnagStore().load(1)).text == "1 Gap at the door"
+
+
+def test_enter_in_the_message_field_sends_to_the_chosen_snag_and_clears_it(make_snag) -> None:
 	make_snag("Gap")
-	bpy.context.scene.snagtag_panel.draft = "Looks fine"
+	make_snag("Seam")
+	panel = bpy.context.scene.snagtag_panel
+	panel["active_index"] = 1
 
-	bpy.ops.snagtag.reply(snag=1)
+	panel.draft = "  Looks fine "
 
-	assert last_entry("S1") == "  user: Looks fine"
-	assert bpy.context.scene.snagtag_panel.draft == ""
+	assert last_entry("S2") == "  user: Looks fine"
+	assert last_entry("S1") == "  user: Gap"
+	assert panel.draft == ""
 
 
-def test_an_empty_answer_is_refused(make_snag) -> None:
+def test_an_empty_message_sends_nothing(make_snag) -> None:
+	make_snag()
+
+	bpy.context.scene.snagtag_panel.draft = "   "
+
+	assert SnagStore().load(1).thread == []
+
+
+def test_closing_from_the_panel_adds_the_status_to_the_thread(make_snag) -> None:
 	make_snag("Gap")
-
-	with pytest.raises(RuntimeError, match="Write the answer first"):
-		bpy.ops.snagtag.reply(snag=1)
-
-
-def test_closing_from_the_panel_puts_the_message_with_the_status(make_snag) -> None:
-	make_snag("Gap")
-	bpy.context.scene.snagtag_panel.draft = "Accepted"
 
 	bpy.ops.snagtag.set_status(snag=1, status="closed")
 
 	assert snagtag.get("S1").startswith('S1 closed "Gap"')
-	assert last_entry("S1") == "  user -> closed: Accepted"
-	assert bpy.context.scene.snagtag_panel.draft == ""
+	assert last_entry("S1") == "  user -> closed"
 
 
 def test_a_closed_snag_returns_to_open(make_snag) -> None:
@@ -104,36 +112,16 @@ def test_the_panel_returns_to_open_only_a_waiting_or_closed_snag(make_snag) -> N
 	]
 
 
-def test_a_waiting_snag_goes_back_to_open_only_with_a_message(make_snag) -> None:
+def test_a_waiting_snag_goes_back_to_open_only_with_a_reason(make_snag) -> None:
 	make_snag("Gap")
 	statuses(Status.WAITING)
 
 	with pytest.raises(RuntimeError, match="Say why snag 1 goes back to open"):
 		bpy.ops.snagtag.set_status(snag=1, status="open")
 
-	bpy.context.scene.snagtag_panel.draft = "Still loose"
-	bpy.ops.snagtag.set_status(snag=1, status="open")
+	bpy.ops.snagtag.set_status(snag=1, status="open", reason="Still loose")
 
 	assert last_entry("S1") == "  user -> open: Still loose"
-
-
-def test_a_waiting_snag_goes_back_to_open_with_the_reason_asked_for(make_snag) -> None:
-	make_snag("Gap")
-	statuses(Status.WAITING)
-
-	bpy.ops.snagtag.set_status(snag=1, status="open", reason="Still loose", drafted=False)
-
-	assert last_entry("S1") == "  user -> open: Still loose"
-
-
-def test_an_answer_from_the_row_menu_leaves_the_message_being_written(make_snag) -> None:
-	make_snag("Gap")
-	bpy.context.scene.snagtag_panel.draft = "Half written"
-
-	bpy.ops.snagtag.set_status(snag=1, status="closed", drafted=False)
-
-	assert last_entry("S1") == "  user -> closed"
-	assert bpy.context.scene.snagtag_panel.draft == "Half written"
 
 
 def test_the_delete_key_takes_the_snag_chosen_in_the_list_only_over_the_list(make_snag) -> None:

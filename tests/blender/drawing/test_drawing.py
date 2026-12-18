@@ -17,9 +17,9 @@ def test_a_stroke_over_a_surface_lies_on_it(plane, top_view) -> None:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(95.0, 50.0), (100.0, 50.0), (110.0, 50.0)], thickness=4.0)
 
-	snag = drawing.finish("Gap")
+	snag = drawing.finish()
 
-	assert snag.name == "S1" and snag.title == "Gap"
+	assert snag.name == "S1" and snag.thread == []
 	assert snag.objects == ["Plane"] and snag.anchor == "Plane"
 	assert snag.strokes[0].thickness == 4.0
 	assert list(snag.strokes[0].points) == [
@@ -149,7 +149,7 @@ def test_erasing_spares_the_strokes_of_other_views(plane, top_view) -> None:
 def test_a_drawn_snag_survives_saving_and_reopening(plane, top_view, tmp_path) -> None:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(local_view=("Plane",)), [(100.0, 50.0), (110.0, 50.0)], thickness=2.0)
-	snag = drawing.finish("Gap")
+	snag = drawing.finish()
 
 	path = str(tmp_path / "yard.blend")
 	bpy.ops.wm.save_as_mainfile(filepath=path)

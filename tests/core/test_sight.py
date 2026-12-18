@@ -27,7 +27,7 @@ DOT = Stroke(((0.0, 0.0, 0.0),), 3.0)
 def drawn_snag(
 	status: Status = Status.OPEN, objects: tuple[str, ...] = ("Wall",), viewpoint: Viewpoint = FRONT
 ) -> Snag:
-	return Snag(1, "Gap", "Scene", list(objects), status, views=[viewpoint], strokes=[DOT])
+	return Snag(1, "Scene", list(objects), status, views=[viewpoint], strokes=[DOT])
 
 
 def test_at_its_viewpoint_a_snag_shows_its_drawing_and_no_badge() -> None:
@@ -54,7 +54,7 @@ def test_a_closed_snag_shows_nothing(view: Viewpoint) -> None:
 
 
 def test_a_snag_made_without_drawing_has_no_badge() -> None:
-	assert not SnagSight(SIDE).badge(Snag(1, "Gap", "Scene", ["Wall"]))
+	assert not SnagSight(SIDE).badge(Snag(1, "Scene", ["Wall"]))
 
 
 def test_in_local_view_only_the_snags_of_the_shown_objects_have_badges() -> None:
