@@ -1,5 +1,7 @@
 """Drawing a snag: strokes projected into the scene, the objects under them, the anchor and the viewpoint."""
 
+import math
+
 import bpy
 import pytest
 
@@ -15,7 +17,7 @@ def test_a_stroke_over_a_surface_lies_on_it(plane, top_view) -> None:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(95.0, 50.0), (100.0, 50.0), (110.0, 50.0)], thickness=4.0)
 
-	snag = drawing.finish(top_view(), "Gap")
+	snag = drawing.finish("Gap")
 
 	assert snag.name == "S1" and snag.title == "Gap"
 	assert snag.objects == ["Plane"] and snag.anchor == "Plane"
@@ -32,23 +34,37 @@ def test_a_stroke_in_the_air_lies_at_the_depth_of_the_3d_cursor(plane, top_view)
 
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(10.0, 50.0), (20.0, 50.0)])
-	snag = drawing.finish(top_view(), "")
+	snag = drawing.finish()
 
 	assert snag.objects == [] and snag.anchor is None
 	assert snag.strokes[0].points[0] == pytest.approx((-90 * METRES_PER_PIXEL_AT_10 * 0.6, 0.0, 4.0), abs=1e-4)
 
 
-def test_points_off_the_surface_take_the_depth_of_their_neighbours_on_it(plane, top_view) -> None:
+def test_a_stroke_lies_flat_at_the_depth_of_the_nearest_surface_it_touches(plane, top_view) -> None:
 	bpy.context.scene.cursor.location = (0.0, 0.0, 4.0)
 	bpy.ops.mesh.primitive_plane_add(size=2.0, location=(3.0, 0.0, -2.0))
 
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(100.0, 50.0), (120.0, 50.0), (140.0, 50.0), (160.0, 50.0)])
-	points = SnagPlacement(drawing.finish(top_view(), "")).strokes()[0][0]
+	points = SnagPlacement(drawing.finish()).strokes()[0][0]
 
-	# Between the planes, halfway along the stroke, 11 m below the eye; past the last one, as deep as it, 12 m
-	assert tuple(points[1]) == pytest.approx((20 * METRES_PER_PIXEL_AT_10 * 1.1, 0.0, -1.0), abs=1e-4)
-	assert tuple(points[3]) == pytest.approx((60 * METRES_PER_PIXEL_AT_10 * 1.2, 0.0, -2.0), abs=1e-4)
+	# The near plane is 10 m below the eye: the whole stroke stays there, over the far plane too
+	assert [point.z for point in points] == pytest.approx([0.0, 0.0, 0.0, 0.0], abs=1e-4)
+	assert points[3].x == pytest.approx(60 * METRES_PER_PIXEL_AT_10, abs=1e-4)
+
+
+def test_a_ring_around_a_post_keeps_its_badge_at_the_post_not_on_the_floor_behind(plane, top_view) -> None:
+	bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 3.0))
+	ring = [
+		(100.0 + 12.0 * math.cos(turn / 8 * math.tau), 50.0 + 12.0 * math.sin(turn / 8 * math.tau)) for turn in range(8)
+	]
+
+	drawing = SnagDrawing(bpy.context.scene)
+	drawing.add_stroke(top_view(), ring)
+	centre = SnagPlacement(drawing.finish()).centre()
+
+	# The post's top is 3.5 m high; the ring's sides pass over the floor
+	assert centre is not None and tuple(centre) == pytest.approx((0.0, 0.0, 3.5), abs=1e-3)
 
 
 def test_strokes_keep_the_local_coordinates_of_their_anchor(plane, top_view) -> None:
@@ -58,7 +74,7 @@ def test_strokes_keep_the_local_coordinates_of_their_anchor(plane, top_view) -> 
 
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(100.0, 50.0), (110.0, 50.0)])
-	snag = drawing.finish(top_view(), "")
+	snag = drawing.finish()
 
 	# 12 m below the eye a pixel covers 1.2 times more ground, halved by the plane's scale
 	assert snag.strokes[0].points[1] == pytest.approx((10 * METRES_PER_PIXEL_AT_10 * 1.2 / 2, 0.0, 0.0), abs=1e-4)
@@ -74,7 +90,7 @@ def test_the_anchor_is_the_object_most_of_the_drawing_covers(plane, top_view) ->
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(100.0, 50.0), (121.0, 50.0)])
 	drawing.add_stroke(top_view(), [(119.0, 50.0), (121.0, 51.0), (122.0, 52.0)])
-	snag = drawing.finish(top_view(), "")
+	snag = drawing.finish()
 
 	assert snag.objects == ["Box", "Plane"] and snag.anchor == "Box"
 	assert len(snag.strokes) == 2
@@ -87,29 +103,53 @@ def test_in_local_view_the_stroke_passes_through_objects_not_isolated(plane, top
 
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(isolated, [(100.0, 50.0)])
-	snag = drawing.finish(isolated, "")
+	snag = drawing.finish()
 
 	assert snag.objects == ["Plane"]
 	assert snag.strokes[0].points[0] == pytest.approx((0.0, 0.0, 0.0), abs=1e-4)
 	assert snag.viewpoint is not None and snag.viewpoint.local_view == ("Plane",)
 
 
-def test_the_snag_keeps_the_view_it_was_finished_from(plane, top_view) -> None:
+def test_strokes_from_another_view_add_a_view_to_the_snag(plane, top_view) -> None:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(100.0, 50.0)])
+	drawing.add_stroke(top_view(height=6.0), [(100.0, 50.0), (110.0, 50.0)])
+	drawing.add_stroke(top_view(), [(120.0, 50.0)])
 
-	drawing.finish(top_view(height=6.0), "")
+	snag = SnagStore().load(drawing.finish().number)
 
-	kept = SnagStore().load(1).viewpoint
+	assert [view.distance for view in snag.views] == [10.0, 6.0]
+	assert [stroke.view for stroke in snag.strokes] == [0, 1, 0]
+	assert snag.views[0].window_matrix == pytest.approx(top_view().window_matrix)
 
-	assert kept is not None and kept.matches(top_view(height=6.0)) and not kept.matches(top_view())
-	assert kept.window_matrix == pytest.approx(top_view().window_matrix)
+
+def test_a_view_left_without_strokes_is_dropped(plane, top_view) -> None:
+	drawing = SnagDrawing(bpy.context.scene)
+	drawing.add_stroke(top_view(), [(100.0, 50.0)])
+	drawing.add_stroke(top_view(height=6.0), [(100.0, 50.0)])
+	drawing.add_stroke(top_view(height=4.0), [(100.0, 50.0)])
+
+	drawing.erase(top_view(height=6.0), (100.0, 50.0), radius=6.0)
+	snag = drawing.finish()
+
+	assert [view.distance for view in snag.views] == [10.0, 4.0]
+	assert [stroke.view for stroke in snag.strokes] == [0, 1]
+
+
+def test_erasing_spares_the_strokes_of_other_views(plane, top_view) -> None:
+	drawing = SnagDrawing(bpy.context.scene)
+	drawing.add_stroke(top_view(), [(100.0, 50.0)])
+	drawing.add_stroke(top_view(height=6.0), [(100.0, 50.0)])
+
+	drawing.erase(top_view(), (100.0, 50.0), radius=6.0)
+
+	assert [stroke.view for stroke in drawing.strokes] == [1]
 
 
 def test_a_drawn_snag_survives_saving_and_reopening(plane, top_view, tmp_path) -> None:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(local_view=("Plane",)), [(100.0, 50.0), (110.0, 50.0)], thickness=2.0)
-	snag = drawing.finish(top_view(local_view=("Plane",)), "Gap")
+	snag = drawing.finish("Gap")
 
 	path = str(tmp_path / "yard.blend")
 	bpy.ops.wm.save_as_mainfile(filepath=path)

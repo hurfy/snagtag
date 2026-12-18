@@ -46,7 +46,7 @@ class SnagStore:
 		scene: bpy.types.Scene,
 		title: str,
 		objects: Sequence[bpy.types.Object],
-		viewpoint: Viewpoint | None = None,
+		views: Sequence[Viewpoint] = (),
 		strokes: Sequence[Stroke] = (),
 		anchor: bpy.types.Object | None = None,
 	) -> Snag:
@@ -60,8 +60,8 @@ class SnagStore:
 			The label text, may be empty.
 		objects : sequence of bpy.types.Object
 			The objects the snag covers; the snag follows them when they are renamed.
-		viewpoint : Viewpoint, optional
-			The view the snag was drawn from; its Local View names must name objects of the file.
+		views : sequence of Viewpoint, optional
+			The views the snag was drawn from; their Local View names must name objects of the file.
 		strokes : sequence of Stroke, optional
 			The drawing, in the local coordinates of ``anchor``, world coordinates without one.
 		anchor : bpy.types.Object, optional
@@ -82,28 +82,25 @@ class SnagStore:
 		for obj in objects:
 			self._link(data.objects.add(), obj)
 
-		if viewpoint is not None:
-			self._write_viewpoint(data.viewpoint, viewpoint)
-
-		self._write_drawing(data, strokes, anchor)
+		self._write_drawing(data, views, strokes, anchor)
 		return self._snag(scene, data)
 
 	def relocate(
 		self,
 		number: int,
-		viewpoint: Viewpoint,
+		views: Sequence[Viewpoint],
 		strokes: Sequence[Stroke],
 		anchor: bpy.types.Object | None,
 		objects: Sequence[bpy.types.Object],
 	) -> Snag:
-		"""Replace the drawing of snag ``number``: its viewpoint, strokes, anchor and covered objects.
+		"""Replace the drawing of snag ``number``: its views, strokes, anchor and covered objects.
 
 		Parameters
 		----------
 		number : int
 			The snag.
-		viewpoint : Viewpoint
-			The view to see the drawing from.
+		views : sequence of Viewpoint
+			The views to see the drawing from.
 		strokes : sequence of Stroke
 			The drawing, in the local coordinates of ``anchor``, world coordinates without one.
 		anchor : bpy.types.Object or None
@@ -113,9 +110,9 @@ class SnagStore:
 		"""
 
 		scene, data = self._find(number)
+		data.viewpoint.drawn = False
 		data.viewpoint.local_view.clear()
-		self._write_viewpoint(data.viewpoint, viewpoint)
-
+		data.views.clear()
 		data.objects.clear()
 
 		for obj in objects:
@@ -124,7 +121,7 @@ class SnagStore:
 		data.strokes.clear()
 		data.anchor.object = None
 		data.anchor.name = ""
-		self._write_drawing(data, strokes, anchor)
+		self._write_drawing(data, views, strokes, anchor)
 		return self._snag(scene, data)
 
 	def remember_places(self, moved: set[str] | None = None) -> None:
@@ -213,10 +210,20 @@ class SnagStore:
 		return found[0]
 
 	@classmethod
-	def _write_drawing(cls, data: SnagData, strokes: Sequence[Stroke], anchor: bpy.types.Object | None) -> None:
+	def _write_drawing(
+		cls,
+		data: SnagData,
+		views: Sequence[Viewpoint],
+		strokes: Sequence[Stroke],
+		anchor: bpy.types.Object | None,
+	) -> None:
+		for view in views:
+			cls._write_viewpoint(data.views.add(), view)
+
 		for stroke in strokes:
 			item = data.strokes.add()
 			item.thickness = stroke.thickness
+			item.view = stroke.view
 
 			for point in stroke.points:
 				item.points.add().co = point
@@ -287,8 +294,8 @@ class SnagStore:
 				Entry(Author(item.author), item.time, item.text, Status(item.status) if item.status else None)
 				for item in data.thread
 			],
-			viewpoint=SnagStore._viewpoint(data.viewpoint) if data.viewpoint.drawn else None,
-			strokes=[SnagStore._stroke(stroke.thickness, stroke.points) for stroke in data.strokes],
+			views=SnagStore._views(data),
+			strokes=[SnagStore._stroke(stroke) for stroke in data.strokes],
 			anchor=SnagStore._name(data.anchor) if data.anchor.name else None,
 			orphan=SnagStore._orphan(scene, data.anchor),
 			anchor_matrix=SnagStore._anchor_matrix(data.anchor),
@@ -310,6 +317,13 @@ class SnagStore:
 		return ref.object.name if ref.object else ref.name
 
 	@staticmethod
+	def _views(data: SnagData) -> list[Viewpoint]:
+		if data.views:
+			return [SnagStore._viewpoint(view) for view in data.views]
+
+		return [SnagStore._viewpoint(data.viewpoint)] if data.viewpoint.drawn else []
+
+	@staticmethod
 	def _viewpoint(data: SnagViewData) -> Viewpoint:
 		x, y, z = data.location
 		w, i, j, k = data.rotation
@@ -328,5 +342,5 @@ class SnagStore:
 		)
 
 	@staticmethod
-	def _stroke(thickness: float, points: Any) -> Stroke:
-		return Stroke(tuple((x, y, z) for x, y, z in (point.co for point in points)), thickness)
+	def _stroke(data: Any) -> Stroke:
+		return Stroke(tuple((x, y, z) for x, y, z in (point.co for point in data.points)), data.thickness, data.view)

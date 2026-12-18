@@ -43,7 +43,7 @@ def test_the_list_shows_the_snags_still_in_work_and_the_archive_the_closed_ones(
 
 def test_a_row_shows_the_status_colour_and_marks_an_orphan(plane, top_view) -> None:
 	scene = bpy.context.scene
-	SnagStore().add(scene, "Gap", [plane], top_view(), [Stroke(((0.0, 0.0, 0.0),), 3.0)], plane)
+	SnagStore().add(scene, "Gap", [plane], [top_view()], [Stroke(((0.0, 0.0, 0.0),), 3.0)], plane)
 	kept = SnagRow(SnagStore().load(1))
 	scene.collection.objects.unlink(plane)
 	orphan = SnagRow(SnagStore().load(1))

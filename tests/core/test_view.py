@@ -58,29 +58,39 @@ def test_a_camera_viewpoint_matches_by_the_camera_view() -> None:
 	assert not camera.matches(replace(camera, view_matrix=moved))
 
 
-def test_a_drawn_snag_keeps_its_viewpoint_strokes_and_anchor_in_the_dict_form() -> None:
+def test_a_drawn_snag_keeps_its_views_strokes_and_anchor_in_the_dict_form() -> None:
 	snag = Snag(
 		1,
 		"Gap",
 		"Scene",
 		["Wall"],
-		viewpoint=replace(FRONT, local_view=("Wall",)),
-		strokes=[Stroke(((0.0, 0.0, 1.0), (0.5, 0.0, 1.0)), 3.0)],
+		views=[replace(FRONT, local_view=("Wall",)), replace(FRONT, location=(5.0, 0.0, 0.0))],
+		strokes=[Stroke(((0.0, 0.0, 1.0), (0.5, 0.0, 1.0)), 3.0), Stroke(((1.0, 0.0, 1.0),), 3.0, view=1)],
 		anchor="Wall",
 	)
 
 	data = snag.to_dict()
 
 	assert data["anchor"] == "Wall"
-	assert data["strokes"] == [{"thickness": 3.0, "points": [[0.0, 0.0, 1.0], [0.5, 0.0, 1.0]]}]
-	assert data["viewpoint"]["perspective"] == "persp" and data["viewpoint"]["local_view"] == ["Wall"]
+	assert data["strokes"][0] == {"thickness": 3.0, "points": [[0.0, 0.0, 1.0], [0.5, 0.0, 1.0]], "view": 0}
+	assert data["views"][0]["perspective"] == "persp" and data["views"][0]["local_view"] == ["Wall"]
 	assert Snag.from_dict(data) == snag
+
+
+def test_a_snag_drawn_before_views_reads_its_one_viewpoint_as_its_first_view() -> None:
+	data = Snag(1, "Gap", "Scene", views=[FRONT], strokes=[Stroke(((0.0, 0.0, 1.0),), 3.0)]).to_dict()
+	data["viewpoint"] = data.pop("views")[0]
+	del data["strokes"][0]["view"]
+
+	snag = Snag.from_dict(data)
+
+	assert snag.views == [FRONT] and snag.strokes[0].view == 0
 
 
 def test_a_snag_from_an_older_copy_has_no_drawing() -> None:
 	data = Snag(1, "Gap", "Scene").to_dict()
 
-	for key in ("viewpoint", "strokes", "anchor"):
+	for key in ("views", "strokes", "anchor"):
 		del data[key]
 
 	assert Snag.from_dict(data) == Snag(1, "Gap", "Scene")

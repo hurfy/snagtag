@@ -12,7 +12,7 @@ def _gap(top_view) -> Snag:
 
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(90.0, 50.0), (100.0, 50.0), (110.0, 50.0)])
-	return drawing.finish(top_view(), "Gap")
+	return drawing.finish("Gap")
 
 
 def _board(size: float, x: float, height: float = 2.0) -> bpy.types.Object:

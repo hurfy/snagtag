@@ -123,10 +123,10 @@ class ViewportSnags:
 		centre = SnagPlacement(snag).centre()
 		return None if centre is None else location_3d_to_region_2d(self.region, self._view, centre)
 
-	def label(self, snag: Snag) -> LabelBox | None:
-		"""Return where the label of the snag goes: beside the upper right corner of its strokes on screen."""
+	def label(self, snag: Snag, view: int = 0) -> LabelBox | None:
+		"""Return where the label of the snag goes: beside the upper right corner of the strokes of its ``view``."""
 
-		points = [point for line, _ in SnagPlacement(snag).strokes() for point in line]
+		points = [point for line, _ in SnagPlacement(snag).strokes(view) for point in line]
 		pixels = [location_3d_to_region_2d(self.region, self._view, point) for point in points]
 		seen = [pixel for pixel in pixels if pixel is not None]
 

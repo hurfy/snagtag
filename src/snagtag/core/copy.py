@@ -42,8 +42,8 @@ class ShotPath:
 	"""Where ``show()`` writes the shot of a snag: ``<name>.snags/shots/`` beside the .blend."""
 
 	@staticmethod
-	def for_snag(blend_path: str, name: str, orbit: float = 0.0) -> Path:
-		"""Return the PNG path of the shot of snag ``name`` turned by ``orbit`` degrees.
+	def for_snag(blend_path: str, name: str, orbit: float = 0.0, view: int = 1) -> Path:
+		"""Return the PNG path of the shot of view ``view`` of snag ``name``, from 1, turned by ``orbit`` degrees.
 
 		Raises
 		------
@@ -55,5 +55,6 @@ class ShotPath:
 			raise SnagError("Save the .blend first: show() writes shots beside it, to <name>.snags/shots/")
 
 		blend = Path(blend_path)
-		stem = f"{name}-orbit{orbit:g}" if orbit else name
+		stem = f"{name}-view{view}" if view > 1 else name
+		stem = f"{stem}-orbit{orbit:g}" if orbit else stem
 		return blend.with_name(f"{blend.stem}.snags") / "shots" / f"{stem}.png"

@@ -24,6 +24,7 @@ class SnagOverlay:
 
 	def __init__(self) -> None:
 		self._fade = Fade(self._FADE_SECONDS)
+		self._views: dict[int, int] = {}
 		self._fading = False
 
 	@classmethod
@@ -60,10 +61,12 @@ class SnagOverlay:
 
 		region = viewport.region
 		painter = StrokePainter()
+		sight = viewport.sight()
 
-		for snag, opacity in self._opacities(viewport, viewport.sight().drawing):
+		for snag, opacity in self._opacities(viewport, sight.drawing):
 			colour = StatusPalette.faded(StatusPalette.colour(snag.status), opacity)
-			painter.paint(SnagPlacement(snag).strokes(), colour, (region.width, region.height))
+			strokes = SnagPlacement(snag).strokes(self._view(snag, sight.view(snag)))
+			painter.paint(strokes, colour, (region.width, region.height))
 
 	def draw_labels_and_badges(self) -> None:
 		"""Write the labels of the snags at their viewpoint and draw the badges of the other snags."""
@@ -81,7 +84,7 @@ class SnagOverlay:
 		blf.shadow(font, 3, 0.0, 0.0, 0.0, 0.8)
 
 		for snag, opacity in self._opacities(viewport, sight.drawing):
-			box = viewport.label(snag)
+			box = viewport.label(snag, self._view(snag, sight.view(snag)))
 
 			if box is not None:
 				viewport.font()
@@ -101,6 +104,14 @@ class SnagOverlay:
 
 		if self._fading and not bpy.app.timers.is_registered(self.redraw):
 			bpy.app.timers.register(self.redraw, first_interval=self._FRAME)
+
+	def _view(self, snag: Snag, view: int | None) -> int:
+		"""The snag's view whose strokes show: the one the viewport is at, or while it fades out, the last one."""
+
+		if view is not None:
+			self._views[snag.number] = view
+
+		return self._views.get(snag.number, 0)
 
 	def _opacities(self, viewport: ViewportSnags, shows: Callable[[Snag], bool]) -> list[tuple[Snag, float]]:
 		"""Fade each snag toward what ``shows`` tells; return the visible ones with their opacity.

@@ -35,20 +35,23 @@ Every status change is a thread entry.
 ## Drawing a snag
 
 - The Snagtag tool sits in the viewport toolbar right above Annotate.
-- The user draws from the current view: dots, arrows, circles, anything. The strokes drawn from one view make one
+- The user draws from the current view: dots, arrows, circles, anything. All strokes until Enter or Escape make one
   snag.
-- Moving the view away keeps the snag without a title, with the view of its first stroke; the next stroke starts a
-  new snag. Enter keeps the snag and opens a field for its title. Escape drops the whole snag.
+- A snag can hold several views. Turning the view and drawing again adds the new view to the same snag; a view left
+  without strokes by erasing or undo is dropped. Erasing touches only the strokes of the current view.
+- Enter keeps the snag and opens a field for its title. Escape drops the whole snag. Switching to another tool keeps
+  the snag.
 - Strokes, dots and badges are drawn smooth, with soft edges, at any thickness.
-- Each stroke is projected onto the surface under it, or onto the depth of the 3D cursor where there is none. Hidden
+- Each stroke lies flat, facing the view, at the depth of the nearest surface it touches: a ring around a post
+  stays at the post, a dot lies on its surface. A stroke over no surface lies at the depth of the 3D cursor. Hidden
   objects and objects shown as wire or bounds let strokes through. The snag remembers the objects its strokes cover.
 - The tool header has the stroke thickness and stroke smoothing; there is no colour picker and no placement mode.
 - Snags belong to the scene they were drawn in.
-- A snag drawn in Local View (`/`) keeps the isolated objects as part of its viewpoint.
+- A view drawn in Local View (`/`) keeps the isolated objects as part of its viewpoint.
 
 ## Seeing snags
 
-- While the view matches a snag's viewpoint, the snag's strokes and label are shown.
+- While the view matches one of a snag's views, the strokes drawn from that view and the label are shown.
 - Any navigation away from the viewpoint fades the drawings out, and every snag shows as a badge: an outline circle
   with the snag number (`1`, `2`, ...) at the centre of its drawing on the surface. The user sees snag numbers
   without a prefix everywhere; only the agent API names snags `S1`, `S2`, ...
@@ -57,7 +60,7 @@ Every status change is a thread entry.
 - Over a badge the pointer turns into the plain arrow with any tool, the Snag brush included, and the badge takes
   the click instead of the tool. Holding Shift or Ctrl lets the click through to the tool.
 - Hovering a badge shows a card beside it: the number, the title and the thread, read-only.
-- Left click on a badge moves the view smoothly to the snag's viewpoint. A snag drawn in Local View enters Local View
+- Left click on a badge moves the view smoothly to the snag's first view. A snag drawn in Local View enters Local View
   with its isolated objects; a snag drawn outside leaves Local View.
 - Right click on a badge opens the snag beside it, like a context menu: its title, the thread, the answer field,
   Close or Return to Open, Delete. It closes like Blender's own menus: a click outside or Esc, or leaving it when
@@ -107,7 +110,7 @@ default with a detailed option, readable ids, errors that say what to do.
 |---|---|
 | `find(status=None, scene=None, limit=20)` | concise list: number, status, objects, title, thread length. Default: everything not closed in the current scene |
 | `get(snag, detail=False)` | the snag with its thread; `detail=True` adds the viewpoint, strokes and anchor |
-| `show(snag, orbit=0.0)` | renders the snag's viewpoint off screen with its drawing, saves a PNG and returns its path; the user's view does not move. A Local View snag's shot shows only its isolated objects. `orbit` turns the view around the snag in degrees |
+| `show(snag, orbit=0.0, view=1)` | renders one of the snag's views off screen with the strokes drawn from it, saves a PNG and returns its path; the user's view does not move. A Local View shot shows only its isolated objects. `orbit` turns the view around the drawing in degrees; `view` picks the view of a snag drawn from several (`views: N` in `get`), from 1 |
 | `update(snag, status=None, message=None, move_to=None)` | changes the status, adds a thread message and moves the anchor in one call |
 | `help()` | prints a short reference of the API |
 

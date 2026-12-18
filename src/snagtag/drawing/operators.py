@@ -1,4 +1,4 @@
-"""The Snag tool's operators: a stroke per drag; moving the view or Enter keeps the snag, Escape drops it."""
+"""The Snag tool's operators: a stroke per drag, from any number of views; Enter keeps the snag, Escape drops it."""
 
 from typing import Any, ClassVar
 
@@ -38,7 +38,7 @@ class ViewportOperator:
 
 
 class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
-	"""Draw a stroke of the snag; strokes from one view make one snag, Enter names it, Escape drops it."""
+	"""Draw a stroke of the snag, from any view; Enter keeps the snag, Escape drops it."""
 
 	bl_idname = "snagtag.draw"
 	bl_label = "Draw Snag Stroke"
@@ -100,7 +100,7 @@ class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
 		scene = context.scene
 		assert scene is not None
 		viewpoint = self.viewpoint(context)
-		PendingSnag.add_stroke(scene, self._region.as_pointer(), viewpoint, self._hand.points, self.thickness)
+		PendingSnag.add_stroke(scene, viewpoint, self._hand.points, self.thickness)
 		self.hint(context, PendingSnag.HINT if PendingSnag.active() else None)
 		SnagOverlay.redraw()
 

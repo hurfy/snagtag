@@ -15,6 +15,10 @@ def test_shots_go_into_the_snags_folder_beside_the_blend(tmp_path: Path) -> None
 	assert ShotPath.for_snag(blend, "S3") == tmp_path / "house.snags" / "shots" / "S3.png"
 	assert ShotPath.for_snag(blend, "S3", orbit=-45.0) == tmp_path / "house.snags" / "shots" / "S3-orbit-45.png"
 	assert ShotPath.for_snag(blend, "S3", orbit=12.5) == tmp_path / "house.snags" / "shots" / "S3-orbit12.5.png"
+	assert (
+		ShotPath.for_snag(blend, "S3", orbit=30.0, view=2)
+		== tmp_path / "house.snags" / "shots" / "S3-view2-orbit30.png"
+	)
 
 
 def test_an_unsaved_file_gets_no_shot_and_is_asked_to_be_saved() -> None:

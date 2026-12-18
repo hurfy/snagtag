@@ -27,7 +27,7 @@ DOT = Stroke(((0.0, 0.0, 0.0),), 3.0)
 def drawn_snag(
 	status: Status = Status.OPEN, objects: tuple[str, ...] = ("Wall",), viewpoint: Viewpoint = FRONT
 ) -> Snag:
-	return Snag(1, "Gap", "Scene", list(objects), status, viewpoint=viewpoint, strokes=[DOT])
+	return Snag(1, "Gap", "Scene", list(objects), status, views=[viewpoint], strokes=[DOT])
 
 
 def test_at_its_viewpoint_a_snag_shows_its_drawing_and_no_badge() -> None:

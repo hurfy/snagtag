@@ -28,7 +28,7 @@ class Shot:
 def draw(view, title: str = "", pixels=((95.0, 50.0), (110.0, 50.0))) -> str:
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(view, list(pixels), thickness=4.0)
-	return drawing.finish(view, title).name
+	return drawing.finish(title).name
 
 
 def save(tmp_path: Path) -> Path:
@@ -91,3 +91,21 @@ def test_a_snag_made_without_drawing_has_nothing_to_show(make_snag, tmp_path) ->
 
 	with pytest.raises(SnagError, match="S1 has no drawing to show"):
 		snagtag.show("S1")
+
+
+def test_a_snag_drawn_from_two_views_has_a_shot_for_each_with_its_own_strokes(plane, top_view, tmp_path) -> None:
+	drawing = SnagDrawing(bpy.context.scene)
+	drawing.add_stroke(top_view(), [(95.0, 50.0), (110.0, 50.0)], thickness=4.0)
+	drawing.add_stroke(top_view(height=6.0), [(95.0, 80.0), (110.0, 80.0)], thickness=4.0)
+	drawing.finish()
+	save(tmp_path)
+	blue = pytest.approx(StatusPalette.colour(Status.OPEN), abs=2 / 255)
+
+	first, second = Shot(snagtag.show("S1")), Shot(snagtag.show("S1", view=2))
+
+	assert Path(snagtag.show("S1", view=2)).name == "S1-view2.png"
+	assert first.at(100, 50) == blue and first.at(100, 80) != blue
+	assert second.at(100, 80) == blue and second.at(100, 50) != blue
+
+	with pytest.raises(SnagError, match="S1 has 2 views: pass view= from 1 to 2"):
+		snagtag.show("S1", view=3)

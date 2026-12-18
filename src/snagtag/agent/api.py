@@ -25,9 +25,10 @@ snagtag.find(status=None, scene=None, limit=20)
 snagtag.get(snag, detail=False)
 	One snag with its thread. snag: "S3" or 3.
 	detail=True adds the viewpoint, the anchor object, the strokes in world coordinates and the time of each entry.
-snagtag.show(snag, orbit=0)
+snagtag.show(snag, orbit=0, view=1)
 	Draw the snag's viewpoint with its drawing off screen and return the PNG path; read the image to see it.
 	orbit: degrees to turn the view around the drawing, to look from the side. The user's view stays.
+	view: a snag drawn from several views ("views: 3" in get) has a shot for each, view=1 to 3.
 snagtag.update(snag, status=None, message=None, move_to=None)
 	Change the status and/or answer in the thread, in one call; Ctrl+Z undoes it.
 	move_to: an object name or a point (x, y, z). An object name anchors the drawing to that object where it is;
@@ -152,7 +153,7 @@ class AgentApi:
 
 		return f"{found.name} is {moved}; it {state}"
 
-	def show(self, snag: str | int, orbit: float = 0.0) -> str:
+	def show(self, snag: str | int, orbit: float = 0.0, view: int = 1) -> str:
 		"""Draw the snag's viewpoint with its drawing off screen and return the PNG path; the user's view stays.
 
 		Parameters
@@ -161,9 +162,11 @@ class AgentApi:
 			``"S3"`` or ``3``.
 		orbit : float, optional
 			Degrees to turn the view around the drawing, about the world Z axis.
+		view : int, optional
+			Which of the snag's views to draw, from 1.
 		"""
 
-		return SnagShot().take(self._store.load(SnagNumber.parse(snag)), orbit)
+		return SnagShot().take(self._store.load(SnagNumber.parse(snag)), orbit, view)
 
 	def help(self) -> None:
 		"""Print a short reference of the API."""
@@ -179,25 +182,37 @@ class AgentApi:
 
 	def _line(self, snag: Snag) -> str:
 		thread = self._count(len(snag.thread), "entry", "entries")
+		views = f" | views: {len(snag.views)}" if len(snag.views) > 1 else ""
 		orphan = " | orphan" if snag.orphan else ""
-		return f"{snag.name} {snag.status} {self._title(snag)} | {self._objects(snag)} | {thread}{orphan}"
+		return f"{snag.name} {snag.status} {self._title(snag)} | {self._objects(snag)} | {thread}{views}{orphan}"
 
 	def _drawing(self, snag: Snag) -> list[str]:
-		if snag.viewpoint is None:
+		if not snag.views:
 			return ["drawing: none"]
 
-		lines = [f"viewpoint: {self._viewpoint(snag.viewpoint)}"]
-		lines.append(f"anchor: {snag.anchor}; the strokes follow it" if snag.anchor else "anchor: none")
-		lines.append("strokes, world coordinates:")
+		several = len(snag.views) > 1
+		placement = SnagPlacement(snag)
+		lines: list[str] = []
+		number = 0
 
-		for number, (points, thickness) in enumerate(SnagPlacement(snag).strokes(), 1):
-			count = self._count(len(points), "point", "points")
-			ends = f"at {self._vector(points[0])}"
+		for view, viewpoint in enumerate(snag.views):
+			name = f"view {view + 1}" if several else "viewpoint"
+			lines.append(f"{name}: {self._viewpoint(viewpoint)}")
 
-			if len(points) > 1:
-				ends = f"from {self._vector(points[0])} to {self._vector(points[-1])}"
+			if view == 0:
+				lines.append(f"anchor: {snag.anchor}; the strokes follow it" if snag.anchor else "anchor: none")
 
-			lines.append(f"  {number}: {count}, {thickness:g} px, {ends}")
+			lines.append("strokes, world coordinates:")
+
+			for points, thickness in placement.strokes(view):
+				number += 1
+				count = self._count(len(points), "point", "points")
+				ends = f"at {self._vector(points[0])}"
+
+				if len(points) > 1:
+					ends = f"from {self._vector(points[0])} to {self._vector(points[-1])}"
+
+				lines.append(f"  {number}: {count}, {thickness:g} px, {ends}")
 
 		return lines
 

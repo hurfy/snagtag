@@ -12,11 +12,12 @@ from ..viewport.surfaces import Hit, SeenSurfaces
 
 
 class SurfaceProjector:
-	"""Puts a line of a viewpoint onto the surfaces under it, the way Annotate places its strokes on a surface.
+	"""Puts a line of a viewpoint into the scene, flat and facing the view, at the nearest surface it touches.
 
-	Points over a surface lie on it. Points off every surface take the depth of their neighbours on one: blended
-	between two of them, kept from the nearest at the ends. A line off every surface lies at the depth of the 3D
-	cursor. Rays pass through the objects the user does not see as surfaces, as ``SeenSurfaces`` tells.
+	The whole line lies at the depth of the nearest surface point under it, so a ring around a post stays at the post
+	instead of sinking to the floor behind, and a dot lies on the surface it was put on. A line off every surface lies
+	at the depth of the 3D cursor. Rays pass through the objects the user does not see as surfaces, as
+	``SeenSurfaces`` tells.
 
 	Parameters
 	----------
@@ -33,31 +34,17 @@ class SurfaceProjector:
 		self._cursor = scene.cursor.location.copy()
 
 	def project_line(self, pixels: Sequence[Vector2]) -> list[tuple[Vector, bpy.types.Object | None]]:
-		"""Return the scene point of each pixel and the object it lies on, None off every surface."""
+		"""Return the scene point of each pixel and the object under it, None off every surface."""
 
 		rays = [self._geometry.ray(pixel) for pixel in pixels]
 		hits: list[Hit | None] = [self._surfaces.hit(origin, direction) for origin, direction in rays]
-		depths = self._blended([None if hit is None else hit[0].dot(self._forward) for hit in hits])
+		depths = [hit[0].dot(self._forward) for hit in hits if hit is not None]
+		depth = min(depths) if depths else self._cursor.dot(self._forward)
 
 		return [
-			hit if hit is not None else (self._at_depth(origin, direction, depth), None)
-			for hit, (origin, direction), depth in zip(hits, rays, depths, strict=True)
+			(self._at_depth(origin, direction, depth), None if hit is None else hit[1])
+			for hit, (origin, direction) in zip(hits, rays, strict=True)
 		]
-
-	def _blended(self, depths: list[float | None]) -> list[float]:
-		"""Fill the missing depths: linearly between known ones, from the nearest at the ends, the cursor's if none."""
-
-		known = [(index, depth) for index, depth in enumerate(depths) if depth is not None]
-
-		if not known:
-			return [self._cursor.dot(self._forward)] * len(depths)
-
-		filled = [known[0][1]] * known[0][0]
-
-		for (start, low), (end, high) in zip(known, known[1:], strict=False):
-			filled += [low + (high - low) * (index - start) / (end - start) for index in range(start, end)]
-
-		return filled + [known[-1][1]] * (len(depths) - known[-1][0])
 
 	def _at_depth(self, origin: Vector, direction: Vector, depth: float) -> Vector:
 		"""The point of the ray as far along the view as ``depth``."""

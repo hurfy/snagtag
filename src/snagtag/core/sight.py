@@ -20,9 +20,14 @@ class SnagSight:
 		self._view = view
 
 	def drawing(self, snag: Snag) -> bool:
-		"""Tell whether the snag shows its strokes and label: the view is at its viewpoint."""
+		"""Tell whether the snag shows its strokes and label: the view is at one of its views."""
 
-		return snag.status is not Status.CLOSED and snag.viewpoint is not None and snag.viewpoint.matches(self._view)
+		return self.view(snag) is not None
+
+	def view(self, snag: Snag) -> int | None:
+		"""Return the snag's view the viewport is at, None when it is at none or the snag is closed."""
+
+		return None if snag.status is Status.CLOSED else snag.view_of(self._view)
 
 	def badge(self, snag: Snag) -> bool:
 		"""Tell whether the snag shows as a badge: it has a drawing, is not at its viewpoint and its objects show."""
@@ -37,7 +42,7 @@ class SnagSight:
 		if snag.objects:
 			return set(snag.objects)
 
-		return set(snag.viewpoint.local_view) if snag.viewpoint else set()
+		return {name for view in snag.views for name in view.local_view}
 
 
 @dataclass

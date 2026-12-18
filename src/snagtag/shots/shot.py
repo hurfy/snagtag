@@ -77,31 +77,38 @@ class LocalViewIsolation:
 class SnagShot:
 	"""Draws a snag's viewpoint off screen with its strokes and saves it beside the .blend; the user's view stays."""
 
-	def take(self, snag: Snag, orbit: float = 0.0) -> str:
-		"""Draw the shot of ``snag`` turned by ``orbit`` degrees around its drawing and return the PNG path.
+	def take(self, snag: Snag, orbit: float = 0.0, view: int = 1) -> str:
+		"""Draw view ``view`` of ``snag``, from 1, turned by ``orbit`` degrees around its drawing; return the PNG path.
 
 		Raises
 		------
 		SnagError
-			In an unsaved file, for a snag made without drawing, or without a 3D viewport to draw with.
+			In an unsaved file, for a snag made without drawing, a view it does not have, or without a 3D viewport.
 		"""
 
-		path = ShotPath.for_snag(bpy.data.filepath, snag.name, orbit)
-		viewpoint = snag.viewpoint
-
-		if viewpoint is None:
+		if not snag.views:
 			raise SnagError(f"{snag.name} has no drawing to show: it was made without a viewpoint")
 
+		if not 1 <= view <= len(snag.views):
+			count = len(snag.views)
+			raise SnagError(f"{snag.name} has {count} view{'s' if count > 1 else ''}: pass view= from 1 to {count}")
+
+		path = ShotPath.for_snag(bpy.data.filepath, snag.name, orbit, view)
+		viewpoint = snag.views[view - 1]
 		placement = SnagPlacement(snag)
-		centre = placement.centre() or Vector(viewpoint.location)
+		strokes = placement.strokes(view - 1)
+		points = [point for line, _ in strokes for point in line]
+		centre = sum(points, Vector()) / len(points) if points else Vector(viewpoint.location)
 		geometry = ViewGeometry(viewpoint, self._turned(viewpoint, centre, orbit))
-		pixels = self._draw(snag, viewpoint, geometry, placement)
+		pixels = self._draw(snag, viewpoint, geometry, strokes)
 
 		width, height = viewpoint.size
 		PngImage(width, height, pixels).write(path)
 		return str(path)
 
-	def _draw(self, snag: Snag, viewpoint: Viewpoint, geometry: ViewGeometry, placement: SnagPlacement) -> bytes:
+	def _draw(
+		self, snag: Snag, viewpoint: Viewpoint, geometry: ViewGeometry, strokes: list[tuple[list[Vector], float]]
+	) -> bytes:
 		scene = self._scene(snag.scene)
 		view_layer = bpy.context.view_layer
 
@@ -140,7 +147,7 @@ class SnagShot:
 			with bound, view_stack, projection_stack:
 				gpu.matrix.load_matrix(geometry.view_matrix)
 				gpu.matrix.load_projection_matrix(geometry.window_matrix)
-				StrokePainter().paint(placement.strokes(), StatusPalette.colour(snag.status), viewpoint.size)
+				StrokePainter().paint(strokes, StatusPalette.colour(snag.status), viewpoint.size)
 
 			pixels: Any = offscreen.texture_color.read()
 			return bytes(pixels)

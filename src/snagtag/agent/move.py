@@ -39,7 +39,7 @@ class SnagMove:
 			For a snag without drawing, an object not in the snag's scene or a target that is neither.
 		"""
 
-		if snag.viewpoint is None or not snag.strokes:
+		if not snag.views or not snag.strokes:
 			raise SnagError(f"{snag.name} has no drawing to move: it was made without one")
 
 		scene = self._store.scene(snag.scene)
@@ -51,7 +51,7 @@ class SnagMove:
 		if isinstance(target, str):
 			anchor = self._object(scene, target)
 			objects = [anchor, *(obj for obj in objects if obj != anchor)]
-			viewpoint = snag.viewpoint
+			views = snag.views
 			done = f"anchored to {anchor.name}"
 		else:
 			point = self._point(target)
@@ -60,12 +60,15 @@ class SnagMove:
 			offset = point - centre
 			world = [([position + offset for position in line], thickness) for line, thickness in world]
 			anchor = None if snag.orphan or snag.anchor is None else self._object(scene, snag.anchor)
-			viewpoint = snag.viewpoint.moved((offset.x, offset.y, offset.z))
+			views = [view.moved((offset.x, offset.y, offset.z)) for view in snag.views]
 			done = f"moved to {self._text(point)}"
 
 		to_local = anchor.matrix_world.inverted() if anchor is not None else Matrix.Identity(4)
-		strokes = [Stroke(tuple(self._tuple(to_local @ point) for point in line), width) for line, width in world]
-		self._store.relocate(snag.number, viewpoint, strokes, anchor, objects)
+		strokes = [
+			Stroke(tuple(self._tuple(to_local @ point) for point in line), width, own.view)
+			for (line, width), own in zip(world, snag.strokes, strict=True)
+		]
+		self._store.relocate(snag.number, views, strokes, anchor, objects)
 		return done
 
 	def _object(self, scene: bpy.types.Scene, name: str) -> bpy.types.Object:

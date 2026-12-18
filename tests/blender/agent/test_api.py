@@ -108,7 +108,7 @@ def test_get_in_detail_adds_the_viewpoint_the_anchor_and_the_strokes_in_world_co
 	isolated = top_view(local_view=("Plane",))
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(isolated, [(100.0, 50.0), (110.0, 50.0)], thickness=4.0)
-	drawing.finish(isolated, "Gap")
+	drawing.finish("Gap")
 
 	assert snagtag.get("S1", detail=True).splitlines()[:5] == [
 		"S1 open \"Gap\" in scene 'Scene' | Plane",

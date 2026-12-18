@@ -171,6 +171,7 @@ class SNAGTAG_OT_jump(bpy.types.Operator):
 	bl_options = {"INTERNAL"}  # noqa: RUF012 - fake-bpy-module declares it on instances
 
 	snag: IntProperty(name="Snag", options={"HIDDEN", "SKIP_SAVE"})  # type: ignore[valid-type]
+	view: IntProperty(name="View", description="The snag's view, from 0", options={"HIDDEN", "SKIP_SAVE"})  # type: ignore[valid-type]
 
 	_FRAME = 1.0 / 60.0
 
@@ -187,11 +188,12 @@ class SNAGTAG_OT_jump(bpy.types.Operator):
 
 	def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
 		snag = SnagStore().load(self.snag)
-		viewpoint = snag.viewpoint
 
-		if viewpoint is None:
+		if not snag.views:
 			self.report({"WARNING"}, f"Snag {snag.number} has no viewpoint")
 			return {"CANCELLED"}
+
+		viewpoint = snag.views[min(self.view, len(snag.views) - 1)]
 
 		LocalViewSwitch(context).switch(viewpoint.local_view)
 		# fake-bpy-module 5.1 types the region data as its base class

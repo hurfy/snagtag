@@ -39,9 +39,10 @@ class SnagPointData(bpy.types.PropertyGroup):
 
 
 class SnagStrokeData(bpy.types.PropertyGroup):
-	"""One stroke: its points and width."""
+	"""One stroke: its points, width and the snag's view it was drawn from."""
 
 	thickness: FloatProperty()  # type: ignore[valid-type]
+	view: IntProperty()  # type: ignore[valid-type]
 	points: CollectionProperty(type=SnagPointData)  # type: ignore[valid-type]
 
 
@@ -68,7 +69,9 @@ class SnagData(bpy.types.PropertyGroup):
 	status: EnumProperty(items=[(status.value, status.value, "") for status in Status])  # type: ignore[valid-type]
 	objects: CollectionProperty(type=SnagObjectData)  # type: ignore[valid-type]
 	thread: CollectionProperty(type=SnagEntryData)  # type: ignore[valid-type]
+	# The one view of snags kept before a snag could have several; read when ``views`` is empty
 	viewpoint: PointerProperty(type=SnagViewData)  # type: ignore[valid-type]
+	views: CollectionProperty(type=SnagViewData)  # type: ignore[valid-type]
 	strokes: CollectionProperty(type=SnagStrokeData)  # type: ignore[valid-type]
 	anchor: PointerProperty(type=SnagObjectData)  # type: ignore[valid-type]
 

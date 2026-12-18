@@ -16,7 +16,7 @@ def gap(plane, top_view) -> str:
 	bpy.context.view_layer.update()
 	drawing = SnagDrawing(bpy.context.scene)
 	drawing.add_stroke(top_view(), [(100.0, 50.0), (110.0, 50.0)], thickness=4.0)
-	return drawing.finish(top_view(), "Gap").name
+	return drawing.finish("Gap").name
 
 
 def strokes(snag: str) -> str:

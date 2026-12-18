@@ -111,10 +111,11 @@ class Snag:
 		Where the snag is in its review.
 	thread : list of Entry
 		Messages and status changes, oldest first.
-	viewpoint : Viewpoint or None
-		The view the snag was drawn from; None for a snag made without drawing.
+	views : list of Viewpoint
+		The views the snag was drawn from, first one first; empty for a snag made without drawing.
 	strokes : list of Stroke
-		The drawing, in the anchor's local coordinates, or world coordinates without an anchor.
+		The drawing, in the anchor's local coordinates, or world coordinates without an anchor; each
+		stroke names its view.
 	anchor : str or None
 		Name of the object the snag moves with; None when the strokes cover no object.
 	orphan : bool
@@ -137,7 +138,7 @@ class Snag:
 	objects: list[str] = field(default_factory=list)
 	status: Status = Status.OPEN
 	thread: list[Entry] = field(default_factory=list)
-	viewpoint: Viewpoint | None = None
+	views: list[Viewpoint] = field(default_factory=list)
 	strokes: list[Stroke] = field(default_factory=list)
 	anchor: str | None = None
 	orphan: bool = False
@@ -148,6 +149,22 @@ class Snag:
 		"""The readable id, ``S<number>``."""
 
 		return f"S{self.number}"
+
+	@property
+	def viewpoint(self) -> Viewpoint | None:
+		"""The first view: a jump to the snag goes there; None for a snag made without drawing."""
+
+		return self.views[0] if self.views else None
+
+	def view_of(self, view: Viewpoint) -> int | None:
+		"""Return the number of the snag's view that ``view`` matches, from 0; None when it matches none."""
+
+		return next((number for number, own in enumerate(self.views) if own.matches(view)), None)
+
+	def strokes_of(self, view: int) -> list[Stroke]:
+		"""Return the strokes drawn from the snag's view ``view``."""
+
+		return [stroke for stroke in self.strokes if stroke.view == view]
 
 	@property
 	def headline(self) -> str:
@@ -228,7 +245,7 @@ class Snag:
 			"status": str(self.status),
 			"objects": list(self.objects),
 			"thread": [entry.to_dict() for entry in self.thread],
-			"viewpoint": self.viewpoint.to_dict() if self.viewpoint else None,
+			"views": [view.to_dict() for view in self.views],
 			"strokes": [stroke.to_dict() for stroke in self.strokes],
 			"anchor": self.anchor,
 			"orphan": self.orphan,
@@ -236,9 +253,12 @@ class Snag:
 
 	@classmethod
 	def from_dict(cls, data: dict[str, Any]) -> Snag:
-		"""Build a snag from ``to_dict`` data; a copy written before drawing existed has no drawing."""
+		"""Build a snag from ``to_dict`` data; older copies keep one ``viewpoint`` or no drawing at all."""
 
-		viewpoint = data.get("viewpoint")
+		views = data.get("views")
+
+		if views is None:
+			views = [data["viewpoint"]] if data.get("viewpoint") else []
 
 		return cls(
 			number=data["number"],
@@ -247,7 +267,7 @@ class Snag:
 			objects=list(data["objects"]),
 			status=Status(data["status"]),
 			thread=[Entry.from_dict(entry) for entry in data["thread"]],
-			viewpoint=Viewpoint.from_dict(viewpoint) if viewpoint else None,
+			views=[Viewpoint.from_dict(view) for view in views],
 			strokes=[Stroke.from_dict(stroke) for stroke in data.get("strokes", [])],
 			anchor=data.get("anchor"),
 			orphan=data.get("orphan", False),

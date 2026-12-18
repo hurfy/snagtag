@@ -1,4 +1,4 @@
-"""The snag being drawn: its strokes wait here, shown in every viewport, until the view moves, Enter or Escape."""
+"""The snag being drawn: its strokes wait here, shown in every viewport, until Enter, Escape or another tool."""
 
 from typing import Any, ClassVar
 
@@ -7,52 +7,37 @@ from bpy.app.handlers import persistent
 
 from ..core import Snag, Status, Viewpoint
 from ..core.view import Vector2
-from ..viewport import SnagOverlay, ViewpointReader
+from ..viewport import SnagOverlay
 from ..viewport.painter import StrokePainter
 from ..viewport.palette import StatusPalette
 from .session import SnagDrawing
 
 
 class PendingSnag:
-	"""The one snag being drawn; strokes from one view go into it between the tool's clicks.
+	"""The one snag being drawn; strokes go into it between the tool's clicks, from as many views as the user turns to.
 
-	The snag is kept, untitled, with the view of its first stroke, as soon as that view moves away or a stroke comes
-	from another view; Enter keeps it at once and asks its title, Escape drops it.
+	Enter keeps it and opens its chat, Escape drops it; picking another tool keeps it as it is. A stroke in another
+	scene keeps it first and starts a new one.
 	"""
 
+	TOOL = "snagtag.snag"
 	HINT = (
 		"Snag: drag to draw, a click makes a dot · Shift drag: steady line · Ctrl drag: erase · Ctrl+Z: undo a stroke"
-		" · Enter: keep and name it · Esc: drop · Moving the view keeps it untitled"
+		" · Turn the view to draw from another side · Enter: keep and write · Esc: drop"
 	)
 
 	_drawing: ClassVar[SnagDrawing | None] = None
-	_viewpoint: ClassVar[Viewpoint | None] = None
-	_region: ClassVar[int] = 0
 	_handler: ClassVar[Any] = None
 
 	@classmethod
-	def add_stroke(
-		cls,
-		scene: bpy.types.Scene,
-		region: int,
-		viewpoint: Viewpoint,
-		pixels: list[Vector2],
-		thickness: float,
-	) -> None:
-		"""Add a stroke drawn in the viewport ``region``, a region pointer, from ``viewpoint``.
+	def add_stroke(cls, scene: bpy.types.Scene, viewpoint: Viewpoint, pixels: list[Vector2], thickness: float) -> None:
+		"""Add a stroke drawn from ``viewpoint``; a snag drawn in another scene is kept first."""
 
-		A snag drawn from another view or in another scene is kept first, and the stroke starts a new one.
-		"""
-
-		first = cls._viewpoint
-
-		if cls._drawing is not None and (cls._drawing.scene != scene or first is None or not viewpoint.matches(first)):
+		if cls._drawing is not None and cls._drawing.scene != scene:
 			cls.keep()
 
 		if cls._drawing is None:
 			cls._drawing = SnagDrawing(scene)
-			cls._viewpoint = viewpoint
-			cls._region = region
 			space: Any = bpy.types.SpaceView3D
 			cls._handler = space.draw_handler_add(cls._draw, (), "WINDOW", "POST_VIEW")
 
@@ -73,15 +58,15 @@ class PendingSnag:
 
 	@classmethod
 	def keep(cls) -> Snag | None:
-		"""Store the snag being drawn, untitled, with the view of its first stroke, as one undo step."""
+		"""Store the snag being drawn with all its views, as one undo step."""
 
-		drawing, viewpoint = cls._drawing, cls._viewpoint
+		drawing = cls._drawing
 		cls.drop()
 
-		if drawing is None or viewpoint is None or not drawing.strokes:
+		if drawing is None or not drawing.strokes:
 			return None
 
-		snag = drawing.finish(viewpoint, "")
+		snag = drawing.finish()
 		bpy.ops.ed.undo_push(message="Keep Snag")
 		return snag
 
@@ -110,40 +95,43 @@ class PendingSnag:
 			space.draw_handler_remove(cls._handler, "WINDOW")
 
 		cls._drawing = None
-		cls._viewpoint = None
-		cls._region = 0
 		cls._handler = None
-
-	@classmethod
-	def moved(cls, region: int, viewpoint: Viewpoint) -> bool:
-		"""Tell whether the viewport the snag is drawn in, ``region``, now shows ``viewpoint`` instead of its view."""
-
-		return cls._viewpoint is not None and region == cls._region and not viewpoint.matches(cls._viewpoint)
 
 	@classmethod
 	def _draw(cls) -> None:
 		context = bpy.context
 		region = context.region
 
-		if cls._drawing is None or region is None or context.view_layer is None:
+		if cls._drawing is None or region is None:
 			return
 
-		space: Any = context.space_data
-		view = ViewpointReader(space, region).read(context.view_layer)
-
 		# A draw handler may not change the file: the timer keeps the snag right after this redraw
-		if cls.moved(region.as_pointer(), view):
-			if not bpy.app.timers.is_registered(_keep_moved):
-				bpy.app.timers.register(_keep_moved)
+		if cls._left_tool(context):
+			if not bpy.app.timers.is_registered(_keep_left):
+				bpy.app.timers.register(_keep_left)
 
 			return
 
 		strokes = [(stroke.points, stroke.thickness) for stroke in cls._drawing.strokes]
 		StrokePainter().paint(strokes, StatusPalette.colour(Status.OPEN), (region.width, region.height))
 
+	@classmethod
+	def _left_tool(cls, context: bpy.types.Context) -> bool:
+		"""Tell whether the viewport drawn now has another tool than Snag picked."""
 
-def _keep_moved() -> None:
-	"""Keep the snag whose view moved away and clear the tool's hint in every window."""
+		workspace = context.workspace
+
+		if workspace is None or context.area is None or context.area.type != "VIEW_3D":
+			return False
+
+		# fake-bpy-module 5.1 does not type the workspace tools
+		tools: Any = workspace.tools
+		tool = tools.from_space_view3d_mode(context.mode, create=False)
+		return tool is None or tool.idname != cls.TOOL
+
+
+def _keep_left() -> None:
+	"""Keep the snag whose tool was left and clear the tool's hint in every window."""
 
 	manager = bpy.context.window_manager
 	# fake-bpy-module 5.1 does not type Windows as a collection

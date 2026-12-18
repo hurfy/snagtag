@@ -16,15 +16,16 @@ from .projection import SurfaceProjector
 
 @dataclass(frozen=True)
 class ProjectedStroke:
-	"""A stroke put into the scene: world points, the object under each and the width."""
+	"""A stroke put into the scene: world points, the object under each, the width and the view it was drawn from."""
 
 	points: list[Vector]
 	objects: list[bpy.types.Object | None]
 	thickness: float
+	view: int = 0
 
 
 class SnagDrawing:
-	"""Collects the strokes of one snag and makes the snag from them.
+	"""Collects the strokes of one snag, from one view or several, and makes the snag from them.
 
 	Parameters
 	----------
@@ -35,9 +36,10 @@ class SnagDrawing:
 	def __init__(self, scene: bpy.types.Scene) -> None:
 		self.scene = scene
 		self.strokes: list[ProjectedStroke] = []
+		self.views: list[Viewpoint] = []
 
 	def add_stroke(self, viewpoint: Viewpoint, pixels: Sequence[Vector2], thickness: float = 3.0) -> None:
-		"""Put a line drawn on the screen onto the scene as seen from ``viewpoint``.
+		"""Put a line drawn on the screen onto the scene as seen from ``viewpoint``; a new view joins the snag's views.
 
 		Parameters
 		----------
@@ -51,34 +53,49 @@ class SnagDrawing:
 
 		hits = SurfaceProjector(self.scene, viewpoint).project_line(pixels)
 
-		if hits:
-			self.strokes.append(ProjectedStroke([point for point, _ in hits], [obj for _, obj in hits], thickness))
+		if not hits:
+			return
+
+		view = next((number for number, own in enumerate(self.views) if own.matches(viewpoint)), None)
+
+		if view is None:
+			view = len(self.views)
+			self.views.append(viewpoint)
+
+		points, objects = [point for point, _ in hits], [obj for _, obj in hits]
+		self.strokes.append(ProjectedStroke(points, objects, thickness, view))
 
 	def erase(self, viewpoint: Viewpoint, pixel: Vector2, radius: float) -> None:
 		"""Erase the stroke points drawn within ``radius`` pixels of ``pixel``, splitting strokes where they break.
 
-		A stroke left with one point is dropped with it; a dot drawn as one point stays unless it is erased.
+		Only the strokes drawn from ``viewpoint`` are erased: the others are not on the screen. A stroke left with one
+		point is dropped with it; a dot drawn as one point stays unless it is erased.
 		"""
 
 		geometry = ViewGeometry(viewpoint)
 		centre = Vector(pixel)
+		view = next((number for number, own in enumerate(self.views) if own.matches(viewpoint)), None)
 		strokes: list[ProjectedStroke] = []
 
 		for stroke in self.strokes:
+			if stroke.view != view:
+				strokes.append(stroke)
+				continue
+
 			kept = [self._out_of_reach(geometry, point, centre, radius) for point in stroke.points]
 			strokes += self._pieces(stroke, kept)
 
 		self.strokes = strokes
 
-	def finish(self, viewpoint: Viewpoint, title: str) -> Snag:
+	def finish(self, title: str = "") -> Snag:
 		"""Make the snag: the objects under the strokes, most covered first, and the first of them as the anchor.
+
+		Views left without strokes by erasing or undo are dropped.
 
 		Parameters
 		----------
-		viewpoint : Viewpoint
-			The view the user ended the snag in.
-		title : str
-			The label text, may be empty.
+		title : str, optional
+			The label text.
 		"""
 
 		covered = Counter(obj for stroke in self.strokes for obj in stroke.objects if obj is not None)
@@ -86,15 +103,20 @@ class SnagDrawing:
 		anchor = objects[0] if objects else None
 		to_anchor = anchor.matrix_world.inverted() if anchor else None
 
+		used = sorted({stroke.view for stroke in self.strokes})
+		renumbered = {view: number for number, view in enumerate(used)}
+
 		strokes = [
 			Stroke(
 				tuple(self._vector3(to_anchor @ point if to_anchor else point) for point in stroke.points),
 				stroke.thickness,
+				renumbered[stroke.view],
 			)
 			for stroke in self.strokes
 		]
 
-		return SnagStore().add(self.scene, title, objects, viewpoint, strokes, anchor)
+		views = [self.views[view] for view in used]
+		return SnagStore().add(self.scene, title, objects, views, strokes, anchor)
 
 	@staticmethod
 	def _out_of_reach(geometry: ViewGeometry, point: Vector, centre: Vector, radius: float) -> bool:
@@ -116,7 +138,7 @@ class SnagDrawing:
 			elif not keep and start is not None:
 				if index - start > 1:
 					points = stroke.points[start:index]
-					pieces.append(ProjectedStroke(points, stroke.objects[start:index], stroke.thickness))
+					pieces.append(ProjectedStroke(points, stroke.objects[start:index], stroke.thickness, stroke.view))
 
 				start = None
 

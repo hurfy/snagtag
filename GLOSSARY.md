@@ -6,17 +6,17 @@ tape during a walkthrough, so that an agent can read them, answer and fix them.
 ## Language
 
 **Snag**:
-One remark of the user about one problem in the scene: a viewpoint, optional strokes, an optional label and a
-thread. Only the user makes snags; the agent answers and fixes them.
+One remark of the user about one problem in the scene: one or more viewpoints, optional strokes, an optional label
+and a thread. Only the user makes snags; the agent answers and fixes them.
 _Avoid_: Note, mark, annotation, comment, pin, issue
 
 **Viewpoint**:
-The view the snag was made from, with the objects isolated in it if any, kept so the problem can be seen exactly
-as its author saw it.
+A view the snag was drawn from, with the objects isolated in it if any, kept so the problem can be seen exactly
+as its author saw it. A snag drawn from several sides has a viewpoint for each; its strokes belong to one of them.
 _Avoid_: Camera, perspective, view state
 
 **Badge**:
-The circle that stands for a snag in the scene while the view is anywhere but the snag's viewpoint.
+The circle that stands for a snag in the scene while the view is anywhere but one of the snag's viewpoints.
 _Avoid_: Icon, marker, dot, pin
 
 **Stroke**:

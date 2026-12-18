@@ -170,18 +170,21 @@ class Stroke:
 		The line, in the local coordinates of the snag's anchor, or world coordinates without one.
 	thickness : float
 		Line width in pixels.
+	view : int
+		The snag's view it was drawn from, counted from 0.
 	"""
 
 	points: tuple[Vector3, ...]
 	thickness: float
+	view: int = 0
 
 	def to_dict(self) -> dict[str, Any]:
 		"""Return the stroke as plain JSON data."""
 
-		return {"thickness": self.thickness, "points": [list(point) for point in self.points]}
+		return {"thickness": self.thickness, "view": self.view, "points": [list(point) for point in self.points]}
 
 	@classmethod
 	def from_dict(cls, data: dict[str, Any]) -> Stroke:
 		"""Build a stroke from ``to_dict`` data."""
 
-		return cls(tuple((x, y, z) for x, y, z in data["points"]), data["thickness"])
+		return cls(tuple((x, y, z) for x, y, z in data["points"]), data["thickness"], data.get("view", 0))
