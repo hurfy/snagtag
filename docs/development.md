@@ -18,6 +18,20 @@ $repo = "$env:APPDATA/Blender Foundation/Blender/$version/extensions/user_defaul
 New-Item -ItemType Junction -Path "$repo/snagtag" -Target (Resolve-Path src/snagtag)
 ```
 
+## Publish a release
+
+Set the version in `src/snagtag/blender_manifest.toml`, `pyproject.toml` and the README badge.
+Commit the changes and tag that commit with the same version prefixed by `v`.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The [release workflow](../.github/workflows/release.yml) checks the tag against the Blender manifest
+and publishes `snagtag.zip` with generated release notes. The archive contains only tracked files
+from `src/snagtag`.
+
 ## Agent access
 
 Connect the agent to Blender Lab MCP. Ask it to run the following Python in the open file through

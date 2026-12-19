@@ -23,8 +23,9 @@ Your agent can inspect the same detail from every angle you marked.
 
 ## Install
 
-[Build the extension ZIP](docs/development.md#build-the-extension), then open
-**Preferences → Get Extensions → ▾ → Install from Disk** in Blender and select `snagtag.zip`.
+Download `snagtag.zip` from [Releases](https://github.com/hurfy/snagtag/releases) or
+[build it from source](docs/development.md#build-the-extension). In Blender, open
+**Preferences → Get Extensions → ▾ → Install from Disk** and select the ZIP.
 
 ## Review a scene
 

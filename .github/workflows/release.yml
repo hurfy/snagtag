@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the release tag
+        shell: python
+        run: |
+          import os
+          import tomllib
+          from pathlib import Path
+
+          manifest = tomllib.loads(Path("src/snagtag/blender_manifest.toml").read_text())
+          expected = "v" + manifest["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+
+          if tag != expected:
+              raise SystemExit(f"Tag {tag} does not match the Blender manifest. Expected {expected}.")
+
+      - name: Package the extension
+        run: git archive --format=zip --output=snagtag.zip HEAD:src/snagtag
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" snagtag.zip \
+            --verify-tag --title "Snagtag $GITHUB_REF_NAME" --generate-notes
