@@ -42,6 +42,7 @@ Every status change is a thread entry. A nonempty reply from either participant 
 - A snag can hold several views. Turning the view and drawing again adds the new view to the same snag; a view left
   without strokes by erasing or undo is dropped. Only strokes in the current view appear while drawing.
   Erasing touches only those strokes.
+- Ctrl-drag erases, Ctrl+Z undoes the last stroke and Shift-drag steadies the brush.
 - Enter keeps the snag and opens its chat: the first message says what is wrong. Escape drops the whole snag.
   Switching to another tool keeps the snag.
 - Strokes, dots and badges are drawn smooth, with soft edges, at any thickness.
