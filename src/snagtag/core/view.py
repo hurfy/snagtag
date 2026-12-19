@@ -5,12 +5,20 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from functools import lru_cache
 from typing import Any
 
 type Vector2 = tuple[float, float]
 type Vector3 = tuple[float, float, float]
 type Quaternion = tuple[float, float, float, float]
 type Matrix4 = tuple[float, ...]
+
+
+@lru_cache(maxsize=16)
+def isolated_names(names: tuple[str, ...]) -> frozenset[str]:
+	"""Reuse membership tests across the badges sharing one Local View."""
+
+	return frozenset(names)
 
 
 class Perspective(StrEnum):
@@ -82,11 +90,11 @@ class Viewpoint:
 	def matches(self, other: Viewpoint) -> bool:
 		"""Tell whether ``other`` shows the scene as this viewpoint does, whatever the viewport size."""
 
-		if self.perspective is not other.perspective or set(self.local_view) != set(other.local_view):
+		if self.perspective is not other.perspective:
 			return False
 
 		if self.perspective is Perspective.CAMERA:
-			return self._close(self.view_matrix, other.view_matrix, self._TOLERANCE)
+			return self._close(self.view_matrix, other.view_matrix, self._TOLERANCE) and self._same_isolation(other)
 
 		# Blender keeps the turn in single precision, a little off unit length: compare the directions only.
 		dot = sum(a * b for a, b in zip(self.rotation, other.rotation, strict=True))
@@ -99,6 +107,12 @@ class Viewpoint:
 			and self._close(self.location, other.location, reach)
 			and math.isclose(self.distance, other.distance, rel_tol=self._TOLERANCE)
 			and math.isclose(self.lens, other.lens, rel_tol=self._TOLERANCE)
+			and self._same_isolation(other)
+		)
+
+	def _same_isolation(self, other: Viewpoint) -> bool:
+		return self.local_view == other.local_view or isolated_names(self.local_view) == isolated_names(
+			other.local_view
 		)
 
 	@property

@@ -16,8 +16,8 @@ class SurfaceProjector:
 
 	The whole line lies at the depth of the nearest surface point under it, so a ring around a post stays at the post
 	instead of sinking to the floor behind, and a dot lies on the surface it was put on. A line off every surface lies
-	at the depth of the 3D cursor. Rays pass through the objects the user does not see as surfaces, as
-	``SeenSurfaces`` tells.
+	at the depth of the 3D cursor, falling back to the view centre when the cursor is behind the near plane.
+	Rays pass through objects that ``SeenSurfaces`` excludes.
 
 	Parameters
 	----------
@@ -32,6 +32,7 @@ class SurfaceProjector:
 		self._geometry = ViewGeometry(viewpoint)
 		self._forward = self._geometry.forward
 		self._cursor = scene.cursor.location.copy()
+		self._focus = Vector(viewpoint.location)
 
 	def project_line(self, pixels: Sequence[Vector2]) -> list[tuple[Vector, bpy.types.Object | None]]:
 		"""Return the scene point of each pixel and the object under it, None off every surface."""
@@ -40,6 +41,12 @@ class SurfaceProjector:
 		hits: list[Hit | None] = [self._surfaces.hit(origin, direction) for origin, direction in rays]
 		depths = [hit[0].dot(self._forward) for hit in hits if hit is not None]
 		depth = min(depths) if depths else self._cursor.dot(self._forward)
+
+		if not depths and rays:
+			near = rays[0][0].dot(self._forward)
+
+			if depth <= near:
+				depth = max(self._focus.dot(self._forward), near + 0.01)
 
 		return [
 			(self._at_depth(origin, direction, depth), None if hit is None else hit[1])

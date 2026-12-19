@@ -4,7 +4,7 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 
 from .snag import Snag, Status
-from .view import Viewpoint
+from .view import Viewpoint, isolated_names
 
 
 class SnagSight:
@@ -35,14 +35,12 @@ class SnagSight:
 		if snag.status is Status.CLOSED or not snag.strokes or self.drawing(snag):
 			return False
 
-		return not self._view.local_view or bool(self._objects(snag) & set(self._view.local_view))
-
-	@staticmethod
-	def _objects(snag: Snag) -> set[str]:
+		if not self._view.local_view:
+			return True
+		isolated = isolated_names(self._view.local_view)
 		if snag.objects:
-			return set(snag.objects)
-
-		return {name for view in snag.views for name in view.local_view}
+			return not isolated.isdisjoint(snag.objects)
+		return any(not isolated.isdisjoint(view.local_view) for view in snag.views)
 
 
 @dataclass

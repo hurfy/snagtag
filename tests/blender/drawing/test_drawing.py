@@ -7,6 +7,7 @@ import pytest
 
 from snagtag.drawing import SnagDrawing
 from snagtag.storage import SnagStore
+from snagtag.viewport.geometry import ViewGeometry
 from snagtag.viewport.placement import SnagPlacement
 
 # The top view sees 7.2 m across its 200 pixels at 10 m: 0.072 m a pixel on the ground
@@ -38,6 +39,17 @@ def test_a_stroke_in_the_air_lies_at_the_depth_of_the_3d_cursor(plane, top_view)
 
 	assert snag.objects == [] and snag.anchor is None
 	assert snag.strokes[0].points[0] == pytest.approx((-90 * METRES_PER_PIXEL_AT_10 * 0.6, 0.0, 4.0), abs=1e-4)
+
+
+def test_a_missed_stroke_stays_visible_when_the_3d_cursor_is_behind_the_eye(plane, top_view) -> None:
+	bpy.context.scene.cursor.location = (0.0, 0.0, 11.0)
+	view = top_view()
+	drawing = SnagDrawing(bpy.context.scene)
+	drawing.add_stroke(view, [(10.0, 50.0), (20.0, 50.0)])
+
+	point = drawing.strokes[0].points[0]
+	assert ViewGeometry(view).pixel(point) == pytest.approx((10.0, 50.0), abs=1e-3)
+	assert point.z == pytest.approx(0.0, abs=1e-4)
 
 
 def test_a_stroke_lies_flat_at_the_depth_of_the_nearest_surface_it_touches(plane, top_view) -> None:

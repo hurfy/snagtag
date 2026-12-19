@@ -23,13 +23,15 @@ class ViewGeometry:
 		self.size = viewpoint.size
 
 		self._clip = self.window_matrix @ self.view_matrix
-		self._unclip = self._clip.inverted()
+		self._unproject_window = self.window_matrix.inverted()
+		self._world = self.view_matrix.inverted()
+		self._axes = self._world.to_3x3()
 
 	@property
 	def forward(self) -> Vector:
 		"""The direction the view looks in, world coordinates."""
 
-		direction: Vector = self.view_matrix.inverted().to_3x3() @ Vector((0.0, 0.0, -1.0))
+		direction: Vector = self._axes @ Vector((0.0, 0.0, -1.0))
 		return direction.normalized()
 
 	def ray(self, pixel: Vector2) -> tuple[Vector, Vector]:
@@ -37,8 +39,11 @@ class ViewGeometry:
 
 		x, y = self._ndc(pixel)
 		near = self._unproject(x, y, -1.0)
-		far = self._unproject(x, y, 1.0)
-		return near, (far - near).normalized()
+
+		# Compute directions before adding the world translation. Inverting the combined
+		# projection loses pixels far from the origin, especially at a short near clip.
+		middle = self._unproject(x, y, 0.0)
+		return self._world @ near, (self._axes @ (middle - near)).normalized()
 
 	def pixel(self, point: Vector) -> Vector2 | None:
 		"""Return the pixel ``point`` is drawn at, None behind the eye."""
@@ -75,6 +80,6 @@ class ViewGeometry:
 		return 2.0 * x / width - 1.0, 2.0 * y / height - 1.0
 
 	def _unproject(self, x: float, y: float, depth: float) -> Vector:
-		point = self._unclip @ Vector((x, y, depth, 1.0))
+		point = self._unproject_window @ Vector((x, y, depth, 1.0))
 		result: Vector = point.xyz / point.w
 		return result

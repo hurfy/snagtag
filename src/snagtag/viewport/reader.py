@@ -1,6 +1,6 @@
 """The viewpoint of a live 3D viewport, as a snag keeps it."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 import bpy
 
@@ -18,6 +18,14 @@ class ViewpointReader:
 	region : bpy.types.Region
 		Its WINDOW region; gives the size and the view.
 	"""
+
+	_local: ClassVar[dict[tuple[int, int, int], tuple[str, ...]]] = {}
+
+	@classmethod
+	def forget(cls) -> None:
+		"""Scene changes can alter membership or rename an isolated object."""
+
+		cls._local.clear()
 
 	def __init__(self, space: bpy.types.SpaceView3D, region: bpy.types.Region) -> None:
 		self._space = space
@@ -43,9 +51,26 @@ class ViewpointReader:
 		)
 
 	def _isolated(self, view_layer: bpy.types.ViewLayer) -> tuple[str, ...]:
-		if not self._space.local_view:
+		return self.isolated(self._space, view_layer)
+
+	@classmethod
+	def isolated(cls, space: bpy.types.SpaceView3D, view_layer: bpy.types.ViewLayer) -> tuple[str, ...]:
+		"""Share Local View membership between display, drawing and navigation."""
+
+		local = space.local_view
+
+		if not local:
 			return ()
 
-		# fake-bpy-module 5.1 does not type LayerObjects as a collection
-		objects: Any = view_layer.objects
-		return tuple(obj.name for obj in objects if obj.local_view_get(self._space))
+		# Orbiting changes the camera, not which objects are isolated. Share the tuple
+		# between the overlay, the two gizmo groups and the tool, without keeping RNA alive.
+		key = (space.as_pointer(), local.as_pointer(), view_layer.as_pointer())
+
+		if key not in cls._local:
+			if len(cls._local) >= 32:
+				cls.forget()
+
+			objects: Any = view_layer.objects
+			cls._local[key] = tuple(obj.name for obj in objects if obj.local_view_get(space))
+
+		return cls._local[key]

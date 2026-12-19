@@ -9,8 +9,10 @@ from mathutils import Vector
 
 from ..core import Snag, Stroke, Viewpoint
 from ..core.view import Matrix4
+from .bounds import MeshBounds
 from .geometry import ViewGeometry
 from .placement import SnagPlacement
+from .reader import ViewpointReader
 from .surfaces import SeenSurfaces
 
 
@@ -62,31 +64,32 @@ class CoverMemory:
 	"""
 
 	_MOST_REGIONS = 64
-	_revision: ClassVar[int] = 0
 	_regions: ClassVar[dict[int, "_Remembered"]] = {}
 
 	@classmethod
 	def register(cls) -> None:
 		"""Start forgetting on every change of the scene and of its frame."""
 
-		bpy.app.handlers.depsgraph_update_post.append(_scene_changed)
-		bpy.app.handlers.frame_change_post.append(_scene_changed)
+		for handlers in _CHANGES:
+			handlers.append(_scene_changed)
 
 	@classmethod
 	def unregister(cls) -> None:
 		"""Undo ``register`` and forget every viewport."""
 
-		for handlers in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
+		for handlers in _CHANGES:
 			if _scene_changed in handlers:
 				handlers.remove(_scene_changed)
 
-		cls._regions.clear()
+		cls.forget()
 
 	@classmethod
 	def forget(cls) -> None:
 		"""Make every viewport look again: the scene changed."""
 
-		cls._revision += 1
+		cls._regions.clear()
+		ViewpointReader.forget()
+		MeshBounds.for_layer.cache_clear()
 
 	@classmethod
 	def covered(
@@ -99,7 +102,7 @@ class CoverMemory:
 	) -> bool:
 		"""Tell whether the scene hides the snag's drawing from the viewport ``region`` looking from ``view``."""
 
-		key = (view, scene.name, cls._revision)
+		key = (view, scene.as_pointer(), depsgraph.as_pointer())
 		pointer = region.as_pointer()
 		remembered = cls._regions.get(pointer)
 
@@ -129,6 +132,15 @@ class _Remembered:
 		hidden = self.cover.covered(snag)
 		self.snags[snag.number] = (snag.strokes, snag.anchor_matrix, hidden)
 		return hidden
+
+
+_CHANGES = (
+	bpy.app.handlers.depsgraph_update_post,
+	bpy.app.handlers.frame_change_post,
+	bpy.app.handlers.load_pre,
+	bpy.app.handlers.undo_pre,
+	bpy.app.handlers.redo_pre,
+)
 
 
 @persistent
