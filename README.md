@@ -1,20 +1,40 @@
-# Snagtag
+<!-- <p align="center"><img src="docs/banner.png" alt="Snagtag"></p> -->
+<h1 align="center">Snagtag</h1>
 
-Circle what needs fixing in Blender. Your agent can inspect the same view and reply beside the model.
+<div align="center">
+  <img src="https://img.shields.io/badge/Blender-5.1%2B-E87D0D?style=for-the-badge&logo=blender&logoColor=white" alt="Blender 5.1+" />
+  <a href="src/snagtag/blender_manifest.toml"><img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="Version 0.1.0" /></a>
+  <a href="https://www.gnu.org/licenses/gpl-3.0.html"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-red?style=for-the-badge" alt="GPL-3.0-or-later" /></a>
+</div>
 
-![In Blender, a reviewer circles a radio knob and asks for orange. The agent changes the knob to match the tuning needle and replies in the same thread.](docs/snagtag.gif)
+<br />
 
-## Start a review
+<div align="center">
+  📍 Review Blender scenes with your AI agent.
+  <br />
+  <sub>Built with care by <a href="https://github.com/hurfy">@hurfy</a> &bull; <a href="docs/snagtag.gif">Watch the demo</a></sub>
+</div>
 
-In **Blender 5.1+**, open **Preferences → Get Extensions → ▾ → Install from Disk** and select
-`snagtag.zip`. [Build the ZIP from source](docs/development.md#build-the-extension).
+## Introduction
 
-1. Press **N** in the 3D View, open **Snagtag** and choose **Draw**.
-2. Draw on the model. Orbit and draw again to add another angle to the same snag.
-3. Press **Enter** to open the chat. Describe the fix and press **Enter** to send.
+Circle a misplaced hinge, a missing handle or a texture seam right in the 3D View.
+Snagtag saves your strokes, viewpoints and conversation together in the `.blend` file.
+Your agent can inspect the same detail from every angle you marked.
 
-Tell your agent to check Snagtag through [Blender Lab MCP](docs/development.md#agent-access).
-Click a badge to return to its viewpoint or right-click to reply. The agent closes the snag.
-A reply in **Archive** reopens it.
+## Install
+
+[Build the extension ZIP](docs/development.md#build-the-extension), then open
+**Preferences → Get Extensions → ▾ → Install from Disk** in Blender and select `snagtag.zip`.
+
+## Review a scene
+
+1. **Draw.** Press <kbd>N</kbd> in the 3D View and choose **Snagtag → Draw**. Orbit and draw again to add another view.
+2. **Describe the fix.** Press <kbd>Enter</kbd> to open the chat. Type your message and press <kbd>Enter</kbd> to send.
+3. **Ask your agent** to check Snagtag through [Blender Lab MCP](docs/development.md#agent-access).
+
+Click a badge to return to the saved view. Right-click it to reply. Once the agent closes a snag,
+a new message in **Archive** reopens it.
+
+## References
 
 [Development](docs/development.md) · [Specification](docs/spec.md) · [Glossary](GLOSSARY.md) · [Design decisions](docs/adr/)
