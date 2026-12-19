@@ -1,4 +1,4 @@
-<!-- <p align="center"><img src="docs/banner.png" alt="Snagtag"></p> -->
+<p align="center"><img src="https://github.com/user-attachments/assets/b514f4e8-2071-44f3-ab1f-b045e31e8456" alt="snagtag"></p>
 <h1 align="center">Snagtag</h1>
 
 <div align="center">
