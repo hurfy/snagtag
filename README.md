@@ -1,5 +1,4 @@
 <p align="center"><img src="https://github.com/user-attachments/assets/b514f4e8-2071-44f3-ab1f-b045e31e8456" alt="snagtag"></p>
-<h1 align="center">Snagtag</h1>
 
 <div align="center">
   <img src="https://img.shields.io/badge/Blender-5.1%2B-E87D0D?style=for-the-badge&logo=blender&logoColor=white" alt="Blender 5.1+" />
