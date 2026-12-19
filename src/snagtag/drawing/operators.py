@@ -6,12 +6,12 @@ import bpy
 from bpy.props import FloatProperty
 from mathutils import Vector
 
-from ..chat import SNAGTAG_OT_chat
 from ..core import HandStroke, Status, Viewpoint
 from ..result import Result
 from ..viewport import SnagOverlay, ViewpointReader
 from ..viewport.painter import StrokePainter
 from ..viewport.palette import StatusPalette
+from ..viewport.press import ViewportPress
 from .eraser import EraserBrush
 from .pending import PendingSnag
 
@@ -72,7 +72,7 @@ class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
 		self._hand = HandStroke(self.smoothing)
 		pixel = self._pixel(event)
 		self._hand.move(pixel)
-		self._dismiss_at = pixel if SNAGTAG_OT_chat.take_dismissal(region, event) else None
+		self._dismiss_at = pixel if ViewportPress.take_dismissal(region, event) else None
 
 		space: Any = bpy.types.SpaceView3D
 		self._handler = space.draw_handler_add(self._draw_line, (), "WINDOW", "POST_PIXEL")

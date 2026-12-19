@@ -10,6 +10,7 @@ from mathutils import Vector
 from ..core import SnagError
 from ..result import Result
 from ..viewport import SNAGTAG_GGT_badges, ViewportSnags
+from ..viewport.press import ViewportPress
 from .session import ChatKey, ChatSession, KeyPress
 from .window import ChatWindow
 
@@ -42,11 +43,10 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 	# The chat open in each viewport region, by the region's pointer: one at a time there
 	_open: ClassVar[dict[int, "SNAGTAG_OT_chat"]] = {}
 	_handler: ClassVar[Any] = None
-	_dismissal: ClassVar[tuple[int, int, int] | None] = None
 
 	def __init__(self, *args: Any, **kwargs: Any) -> None:
 		super().__init__(*args, **kwargs)
-		self._session = ChatSession(0)
+		self._session: ChatSession
 		self._region: Any = None
 		self._pointed: Vector | None = None
 		self._layout: ChatWindow | None = None
@@ -61,23 +61,8 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 			chat._closed = True
 
 		cls._open.clear()
-		cls._dismissal = None
-
-		if bpy.app.timers.is_registered(cls._expire_dismissal):
-			bpy.app.timers.unregister(cls._expire_dismissal)
-
+		ViewportPress.clear()
 		ChatSession.forget()
-
-	@staticmethod
-	def _expire_dismissal() -> None:
-		SNAGTAG_OT_chat._dismissal = None
-
-	@classmethod
-	def take_dismissal(cls, region: bpy.types.Region, event: bpy.types.Event) -> bool:
-		"""Identify a press passed from the chat to the brush in this event dispatch."""
-
-		press, cls._dismissal = cls._dismissal, None
-		return press == (region.as_pointer(), event.mouse_x, event.mouse_y)
 
 	@classmethod
 	def register(cls) -> None:
@@ -210,19 +195,7 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 				return {"PASS_THROUGH"}
 
 			self._close()
-
-			# While a modal chat is open Blender can skip the gizmo and forward a badge
-			# click straight to the brush. Resolve the visible target before passing it on.
-			if context.region == self._region and SNAGTAG_OT_chat._activate_badge(context, event, pixel):
-				return {"FINISHED"}
-
-			if event.type == "LEFTMOUSE":
-				SNAGTAG_OT_chat._dismissal = (self._region.as_pointer(), event.mouse_x, event.mouse_y)
-
-				if not bpy.app.timers.is_registered(SNAGTAG_OT_chat._expire_dismissal):
-					bpy.app.timers.register(SNAGTAG_OT_chat._expire_dismissal)
-
-			return {"FINISHED", "PASS_THROUGH"}
+			return ViewportPress.after_chat(context, self._region, event, pixel)
 
 		button = window.button_at(pixel)
 
@@ -237,31 +210,6 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 				self._region.tag_redraw()
 
 		return {"RUNNING_MODAL"}
-
-	@staticmethod
-	def _activate_badge(context: bpy.types.Context, event: bpy.types.Event, pixel: Vector) -> bool:
-		region = context.region
-
-		if region is None or not (0 <= pixel.x < region.width and 0 <= pixel.y < region.height):
-			return False
-
-		if event.shift or event.ctrl or event.alt or event.oskey:
-			return False
-
-		viewport = ViewportSnags(context)
-		target = viewport.badge_at(pixel) if viewport.ready else None
-
-		if target is None:
-			return False
-
-		operators: Any = bpy.ops
-
-		if event.type == "LEFTMOUSE":
-			operators.snagtag.jump("INVOKE_DEFAULT", snag=target.number, view=0)
-		else:
-			operators.snagtag.chat("INVOKE_DEFAULT", snag=target.number)
-
-		return True
 
 	def _press(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
 		if event.type in ("UP_ARROW", "DOWN_ARROW") and not (event.ctrl or event.alt or event.oskey):
@@ -280,11 +228,15 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		if key is ChatKey.DISMISS:
 			return self._close()
 
-		if key is ChatKey.SEND and self._session.send():
-			bpy.ops.ed.undo_push(message="Snag Message")
+		if key is ChatKey.SEND:
+			self._send()
 
 		self._region.tag_redraw()
 		return {"RUNNING_MODAL"}
+
+	def _send(self) -> None:
+		if self._session.send():
+			bpy.ops.ed.undo_push(message="Snag Message")
 
 	def _button(self, context: bpy.types.Context, name: str) -> Result:
 		operators: Any = bpy.ops
@@ -294,13 +246,9 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 			return self._close()
 
 		if name == "send":
-			if self._session.send():
-				bpy.ops.ed.undo_push(message="Snag Message")
+			self._send()
 
-			self._region.tag_redraw()
-			return {"RUNNING_MODAL"}
-
-		if name in ("previous", "next"):
+		elif name in ("previous", "next"):
 			snag = self._session.snag
 			shown = ViewportSnags(context).sight().view(snag)
 			step = -1 if name == "previous" else 1

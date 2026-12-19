@@ -12,6 +12,7 @@ from snagtag.core import ChatDraft, Snag, Viewpoint
 from snagtag.drawing.operators import SNAGTAG_OT_draw
 from snagtag.drawing.pending import PendingSnag
 from snagtag.storage import SnagStore
+from snagtag.viewport.press import ViewportPress
 
 
 @pytest.fixture(autouse=True)
@@ -116,8 +117,8 @@ def test_click_to_dismiss_chat_does_not_start_the_next_ticket() -> None:
 	event = SimpleNamespace(type="LEFTMOUSE", value="PRESS", mouse_x=440, mouse_y=400)
 
 	assert "PASS_THROUGH" in SNAGTAG_OT_chat._click(chat, bpy.context, event, window, Vector((440, 400)))
-	assert SNAGTAG_OT_chat.take_dismissal(region, event)
-	assert not SNAGTAG_OT_chat.take_dismissal(region, event)
+	assert ViewportPress.take_dismissal(region, event)
+	assert not ViewportPress.take_dismissal(region, event)
 
 	brush = SimpleNamespace(
 		_dismiss_at=(440, 400),

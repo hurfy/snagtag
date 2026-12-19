@@ -8,9 +8,10 @@ import pytest
 from mathutils import Vector
 
 import snagtag
-from snagtag.chat import ChatKey, ChatSession, ChatWindow, KeyPress, SNAGTAG_OT_chat, TextWrap, operator
+from snagtag.chat import ChatKey, ChatSession, ChatWindow, KeyPress, SNAGTAG_OT_chat, TextWrap
 from snagtag.core import Author, ChatDraft, Snag, Status
 from snagtag.storage import SnagStore
+from snagtag.viewport.press import ViewportPress
 
 REGION = (1200, 800)
 
@@ -81,18 +82,18 @@ def test_one_click_on_a_badge_works_while_another_chat_is_open(monkeypatch, butt
 
 	target = Snag(25, "Scene")
 	viewport = SimpleNamespace(ready=True, badge_at=lambda pixel: target)
-	monkeypatch.setattr(operator, "ViewportSnags", lambda context: viewport)
+	monkeypatch.setattr("snagtag.viewport.press.ViewportSnags", lambda context: viewport)
 	ops = SimpleNamespace(
 		jump=lambda mode, snag, view: calls.append(("jump", snag, view)),
 		chat=lambda mode, snag: calls.append(("chat", snag, 0)),
 	)
-	monkeypatch.setattr(operator, "bpy", SimpleNamespace(ops=SimpleNamespace(snagtag=ops), app=bpy.app))
+	monkeypatch.setattr("snagtag.viewport.press.bpy", SimpleNamespace(ops=SimpleNamespace(snagtag=ops), app=bpy.app))
 
 	result = SNAGTAG_OT_chat._click(chat, context, event, window, Vector((440, 400)))
 
 	assert result == {"FINISHED"}
 	assert calls == ["dismiss", (action, 25, 0)]
-	assert not SNAGTAG_OT_chat.take_dismissal(region, event)
+	assert not ViewportPress.take_dismissal(region, event)
 
 
 def test_shortcuts_go_to_blender_but_altgr_letters_are_typed(make_snag) -> None:
