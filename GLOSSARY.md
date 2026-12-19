@@ -42,7 +42,7 @@ _Avoid_: Broken snag, detached snag
 ## Status
 
 **Open**:
-The user made the snag and nobody works on it yet.
+The user made the snag or a new message reopened it.
 
 **WIP**:
 The agent took the snag into work.
@@ -56,5 +56,5 @@ The agent is done and the snag waits for the user's check, also when the agent t
 _Avoid_: Fixed, done, review
 
 **Closed**:
-The user accepted the snag; only the user closes one, and a closed snag stays in the archive.
+The agent closed the snag. It stays in the archive until a new message reopens it.
 _Avoid_: Resolved, deleted

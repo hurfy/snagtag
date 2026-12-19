@@ -13,6 +13,7 @@ from mathutils import Quaternion
 from ..core import Perspective, ViewPose, ViewTween
 from ..result import Result
 from ..storage import SnagStore
+from .reader import ViewpointReader
 
 
 class LocalViewSwitch:
@@ -30,23 +31,35 @@ class LocalViewSwitch:
 		self._space: Any = context.space_data
 		view_layer = context.view_layer
 		assert view_layer is not None
+		self._layer = view_layer
+
 		# fake-bpy-module 5.1 does not type LayerObjects as a collection
 		self._objects: Any = view_layer.objects
 
 	def isolated(self) -> set[str]:
 		"""Return the names of the objects isolated now, empty outside Local View."""
 
-		if not self._space.local_view:
-			return set()
-
-		return {obj.name for obj in self._objects if obj.local_view_get(self._space)}
+		return set(ViewpointReader.isolated(self._space, self._layer))
 
 	def switch(self, names: tuple[str, ...]) -> None:
 		"""Isolate the objects ``names`` that are still there, or leave Local View when there are none."""
 
-		wanted = [obj for obj in (self._objects.get(name) for name in names) if obj is not None and obj.visible_get()]
+		current = self.isolated()
+		wanted = set(names)
 
-		if {obj.name for obj in wanted} == self.isolated():
+		if wanted == current and bool(wanted) == bool(self._space.local_view):
+			return
+
+		# Visibility and Local View membership are different flags. A hidden object can
+		# still belong to Local View. Restore that flag without unhiding or selecting it.
+		objects = {obj.name: obj for obj in self._objects} if wanted else {}
+		wanted.intersection_update(objects)
+
+		if self._space.local_view and wanted:
+			self._update_members(objects, current, wanted)
+			return
+
+		if not self._space.local_view and not wanted:
 			return
 
 		mover = ViewMover(self._context)
@@ -55,31 +68,48 @@ class LocalViewSwitch:
 		with self._instant_views():
 			if self._space.local_view:
 				bpy.ops.view3d.localview(frame_selected=False)
+			elif wanted:
+				# Blender needs a selection to enter Local View. Seed it with a single
+				# visible member and update the rest directly, preserving the selection.
+				seed = next((objects[n] for n in names if n in objects and objects[n].visible_get()), None)
 
-			if wanted:
-				self._isolate(wanted)
+				if seed is not None:
+					self._isolate(seed)
+					ViewpointReader.forget()
 
+					if self._space.local_view:
+						self._update_members(objects, self.isolated(), wanted)
+
+		ViewpointReader.forget()
 		mover.place(pose)
 
-	def _isolate(self, wanted: list[Any]) -> None:
+	def _update_members(self, objects: dict[str, Any], current: set[str], wanted: set[str]) -> None:
+		for name in wanted - current:
+			objects[name].local_view_set(self._space, True)
+
+		for name in current - wanted:
+			if name in objects:
+				objects[name].local_view_set(self._space, False)
+
+		ViewpointReader.forget()
+
+	def _isolate(self, seed: Any) -> None:
 		selected = [obj for obj in self._objects if obj.select_get()]
 		active = self._objects.active
 
 		for obj in selected:
 			obj.select_set(False)
 
-		for obj in wanted:
-			obj.select_set(True)
+		try:
+			seed.select_set(True)
+			bpy.ops.view3d.localview(frame_selected=False)
+		finally:
+			seed.select_set(False)
 
-		bpy.ops.view3d.localview(frame_selected=False)
+			for obj in selected:
+				obj.select_set(True)
 
-		for obj in wanted:
-			obj.select_set(False)
-
-		for obj in selected:
-			obj.select_set(True)
-
-		self._objects.active = active
+			self._objects.active = active
 
 	@contextmanager
 	def _instant_views(self) -> Generator[None]:
@@ -140,21 +170,22 @@ class ViewportJump:
 	"""
 
 	@classmethod
-	def schedule(cls, window: bpy.types.Window | None, number: int) -> None:
+	def schedule(cls, window: bpy.types.Window | None, number: int, area: bpy.types.Area | None = None) -> None:
 		"""Move a viewport of ``window`` to snag ``number`` right after this update."""
 
 		if window is not None:
-			bpy.app.timers.register(partial(cls._jump, window, number), first_interval=0.0)
+			preferred = area.as_pointer() if area is not None and area.type == "VIEW_3D" else 0
+			bpy.app.timers.register(partial(cls._jump, window, number, preferred), first_interval=0.0)
 
 	@staticmethod
-	def _jump(window: bpy.types.Window, number: int) -> None:
+	def _jump(window: bpy.types.Window, number: int, preferred: int) -> None:
 		screen = window.screen
 		areas = [area for area in screen.areas if area.type == "VIEW_3D"] if screen else []
 
 		if not areas:
 			return
 
-		area = max(areas, key=lambda area: area.width * area.height)
+		area = max(areas, key=lambda area: (area.as_pointer() == preferred, area.width * area.height))
 		region = next(region for region in area.regions if region.type == "WINDOW")
 		# fake-bpy-module 5.1 does not know the add-on's operators
 		ops: Any = bpy.ops
@@ -187,15 +218,21 @@ class SNAGTAG_OT_jump(bpy.types.Operator):
 		return context.area is not None and context.area.type == "VIEW_3D" and context.region_data is not None
 
 	def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
-		snag = SnagStore().load(self.snag)
+		snag = SnagStore().preview(self.snag)
 
 		if not snag.views:
 			self.report({"WARNING"}, f"Snag {snag.number} has no viewpoint")
 			return {"CANCELLED"}
 
 		viewpoint = snag.views[min(self.view, len(snag.views) - 1)]
-
 		LocalViewSwitch(context).switch(viewpoint.local_view)
+
+		# The sidebar's Open Chat and Delete actions must follow the clicked badge.
+		scene: Any = context.scene
+
+		if scene is not None:
+			scene.snagtag_panel.follow(scene.snagtag.snags, snag.number)
+
 		# fake-bpy-module 5.1 types the region data as its base class
 		view: Any = context.region_data
 

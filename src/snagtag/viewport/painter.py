@@ -14,7 +14,7 @@ from .palette import Colour
 class SmoothPen:
 	"""Smooth lines and discs in pixel coordinates, drawn with Blender's own shaders.
 
-	A line is Blender's polyline with smoothed edges. A disc or a ring is filled polygons inside smooth rims one
+	A line is Blender's polyline with smoothed edges. A disc is a filled polygon inside a smooth rim one
 	pixel wide, so its edge fades over the same pixel as the edge of a line.
 
 	Parameters
@@ -30,24 +30,34 @@ class SmoothPen:
 
 	def __init__(self, size: tuple[int, int]) -> None:
 		self._size = size
+		self._batches: list[tuple[gpu.types.GPUBatch, float | None]] = []
 		self._fill = gpu.shader.from_builtin("UNIFORM_COLOR")
 		self._line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
 
 	def lines(self, ends: list[Vector], width: float, colour: Colour) -> None:
 		"""Draw a line ``width`` pixels wide between every two of ``ends``, flat at both ends."""
 
-		if not ends:
-			return
+		if ends:
+			self._stroke(self._line_batch(ends), width, colour)
 
-		batch = batch_for_shader(self._line, "LINES", {"pos": [(end.x, end.y, 0.0) for end in ends]})
+	def add_lines(self, ends: list[Vector], width: float) -> None:
+		"""Prepare a line batch once for a stored drawing."""
+
+		if ends:
+			self._batches.append((self._line_batch(ends), width))
+
+	def _line_batch(self, ends: list[Vector]) -> gpu.types.GPUBatch:
+		return batch_for_shader(self._line, "LINES", {"pos": [(end.x, end.y, 0.0) for end in ends]})
+
+	def _stroke(self, batch: gpu.types.GPUBatch, width: float, colour: Colour) -> None:
 		self._line.uniform_float("viewportSize", self._size)
 		self._line.uniform_float("lineWidth", width)
 		self._line.uniform_bool("lineSmooth", True)
 		self._line.uniform_float("color", colour)
 		batch.draw(self._line)
 
-	def discs(self, discs: list[tuple[Vector, float]], colour: Colour) -> None:
-		"""Draw ``discs``, each a centre and a radius in pixels; the edge of each fades across its radius."""
+	def add_discs(self, discs: list[tuple[Vector, float]]) -> None:
+		"""Prepare ``discs``, each a centre and a radius in pixels; the edge of each fades across its radius."""
 
 		corners: list[Vector] = []
 		rims: list[Vector] = []
@@ -65,76 +75,10 @@ class SmoothPen:
 				corners += [centre, first, second]
 				rims += [first, second]
 
-		self._triangles(corners, colour)
-		self.lines(rims, self._EDGE, colour)
-
-	def ring(self, centre: Vector, radii: tuple[float, float], sides: int, colour: Colour, dash: int = 0) -> None:
-		"""Draw a ring around ``centre`` between the inner and outer ``radii``, a polygon of ``sides``.
-
-		With ``dash``, the ring is dashes ``dash`` sides long with gaps as long between them.
-		"""
-
-		units = self.circle(sides)
-		near, far = radii[0] + self._EDGE / 2.0, radii[1] - self._EDGE / 2.0
-		corners: list[Vector] = []
-		rims: list[Vector] = []
-
-		for side in range(sides):
-			if dash and (side // dash) % 2:
-				continue
-
-			first, second = units[side], units[(side + 1) % sides]
-			inner, outer = (
-				(centre + first * near, centre + second * near),
-				(centre + first * far, centre + second * far),
-			)
-			corners += [inner[0], outer[0], outer[1], inner[0], outer[1], inner[1]]
-			rims += [*inner, *outer]
-
-			# The ends of a dash fade too
-			if dash and side % dash == 0:
-				rims += [inner[0], outer[0]]
-
-			if dash and side % dash == dash - 1:
-				rims += [inner[1], outer[1]]
-
-		self._triangles(corners, colour)
-		self.lines(rims, self._EDGE, colour)
-
-	def box(self, low: Vector, high: Vector, radius: float, colour: Colour) -> None:
-		"""Draw a box from its lower left corner ``low`` to its upper right ``high``, corners rounded by ``radius``."""
-
-		bend = min(max(radius, self._EDGE), (high.x - low.x) / 2.0, (high.y - low.y) / 2.0)
-		inside = bend - self._EDGE / 2.0
-
-		if inside <= 0.0:
-			return
-
-		steps = max(2, math.ceil(math.tau / 4.0 * inside / self._PIXELS_PER_SIDE))
-		bends = (
-			Vector((high.x - bend, high.y - bend)),
-			Vector((low.x + bend, high.y - bend)),
-			Vector((low.x + bend, low.y + bend)),
-			Vector((high.x - bend, low.y + bend)),
-		)
-		rim: list[Vector] = []
-
-		# A quarter turn around each corner's middle, counter-clockwise from the upper right corner
-		for quarter, middle in enumerate(bends):
-			for step in range(steps + 1):
-				turn = math.tau / 4.0 * (quarter + step / steps)
-				rim.append(middle + Vector((math.cos(turn), math.sin(turn))) * inside)
-
-		middle = (low + high) / 2.0
-		corners: list[Vector] = []
-		rims: list[Vector] = []
-
-		for first, second in pairwise([*rim, rim[0]]):
-			corners += [middle, first, second]
-			rims += [first, second]
-
-		self._triangles(corners, colour)
-		self.lines(rims, self._EDGE, colour)
+		if corners:
+			batch = batch_for_shader(self._fill, "TRIS", {"pos": [(v.x, v.y, 0.0) for v in corners]})
+			self._batches.append((batch, None))
+			self.add_lines(rims, self._EDGE)
 
 	@classmethod
 	def circle(cls, sides: int) -> list[Vector]:
@@ -146,11 +90,15 @@ class SmoothPen:
 
 		return cls._units[sides]
 
-	def _triangles(self, corners: list[Vector], colour: Colour) -> None:
-		if corners:
-			batch = batch_for_shader(self._fill, "TRIS", {"pos": [(corner.x, corner.y, 0.0) for corner in corners]})
-			self._fill.uniform_float("color", colour)
-			batch.draw(self._fill)
+	def paint(self, colour: Colour) -> None:
+		"""Submit the prepared batches. Opacity may change every frame during a fade."""
+
+		for batch, width in self._batches:
+			if width is None:
+				self._fill.uniform_float("color", colour)
+				batch.draw(self._fill)
+			else:
+				self._stroke(batch, width, colour)
 
 
 class StrokePainter:
@@ -165,6 +113,12 @@ class StrokePainter:
 	_STRAIGHT = 0.3
 	# A turn that opens a gap this wide at the outer edge of a joint gets a disc to fill it
 	_GAP = 0.2
+
+	def __init__(self) -> None:
+		self._pen: SmoothPen | None = None
+		self._projection: Matrix | None = None
+		self._size = (0, 0)
+		self._source: list[tuple[list[Vector], float]] | None = None
 
 	def paint(self, strokes: list[tuple[list[Vector], float]], colour: Colour, size: tuple[int, int]) -> None:
 		"""Draw ``strokes``, world points with widths in pixels, with the current view and projection matrices.
@@ -181,6 +135,28 @@ class StrokePainter:
 		"""
 
 		to_clip = gpu.matrix.get_projection_matrix() @ gpu.matrix.get_model_view_matrix()
+		# A placement owns an immutable list. Live brush draws and shots use a fresh painter.
+		if self._pen is None or self._source is not strokes or self._projection != to_clip or self._size != size:
+			self._pen = self._prepare(strokes, to_clip, size)
+			self._source, self._projection, self._size = strokes, to_clip, size
+
+		width, height = size
+		to_pixels = Matrix(((2.0 / width, 0, 0, -1.0), (0, 2.0 / height, 0, -1.0), (0, 0, 1.0, 0), (0, 0, 0, 1.0)))
+		blend: Any = gpu.state.blend_get()
+		depth: Any = gpu.state.depth_test_get()
+		matrices: Any = gpu.matrix
+		try:
+			gpu.state.blend_set("ALPHA")
+			gpu.state.depth_test_set("NONE")
+			with matrices.push_pop(), matrices.push_pop_projection():
+				gpu.matrix.load_matrix(Matrix.Identity(4))
+				gpu.matrix.load_projection_matrix(to_pixels)
+				self._pen.paint(colour)
+		finally:
+			gpu.state.depth_test_set(depth)
+			gpu.state.blend_set(blend)
+
+	def _prepare(self, strokes: list[tuple[list[Vector], float]], to_clip: Matrix, size: tuple[int, int]) -> SmoothPen:
 		lines: dict[float, list[Vector]] = {}
 		discs: list[tuple[Vector, float]] = []
 
@@ -193,29 +169,11 @@ class StrokePainter:
 				lines.setdefault(thickness, []).extend(end for segment in pairwise(pixels) for end in segment)
 				discs += [(pixel, thickness / 2.0) for pixel in self._round(pixels, thickness / 2.0)]
 
-		if not lines and not discs:
-			return
-
-		width, height = size
-		to_pixels = Matrix(((2.0 / width, 0, 0, -1.0), (0, 2.0 / height, 0, -1.0), (0, 0, 1.0, 0), (0, 0, 0, 1.0)))
 		pen = SmoothPen(size)
-
-		gpu.state.blend_set("ALPHA")
-		gpu.state.depth_test_set("NONE")
-
-		# The stubs miss the context manager of the matrix stacks
-		matrices: Any = gpu.matrix
-
-		with matrices.push_pop(), matrices.push_pop_projection():
-			gpu.matrix.load_matrix(Matrix.Identity(4))
-			gpu.matrix.load_projection_matrix(to_pixels)
-
-			for thickness, ends in lines.items():
-				pen.lines(ends, thickness, colour)
-
-			pen.discs(discs, colour)
-
-		gpu.state.blend_set("NONE")
+		for thickness, ends in lines.items():
+			pen.add_lines(ends, thickness)
+		pen.add_discs(discs)
+		return pen
 
 	@classmethod
 	def _on_screen(cls, points: list[Vector], to_clip: Matrix, size: tuple[int, int]) -> list[Vector]:

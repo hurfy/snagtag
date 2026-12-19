@@ -7,16 +7,13 @@ import bpy
 
 
 class SnagTool(bpy.types.WorkSpaceTool):
-	"""Draw a snag over the surfaces; moving the view keeps it, Enter names it, Escape drops it."""
+	"""Draw a snag from one or more views and press Enter to open its chat."""
 
 	bl_space_type = "VIEW_3D"
 	bl_context_mode = "OBJECT"
 	bl_idname = "snagtag.snag"
 	bl_label = "Snag"
-	bl_description = (
-		"Draw a snag on the surfaces for the agent: the strokes from one view make one snag, kept when the view"
-		" moves. Enter names it, Ctrl erases, Esc drops it"
-	)
+	bl_description = "Draw one snag from multiple views. Enter opens its chat, Ctrl-drag erases, Esc discards it"
 	bl_icon = str(Path(__file__).parent / "icons" / "snag")
 	bl_cursor = "PAINT_BRUSH"
 	bl_keymap: ClassVar[tuple] = (

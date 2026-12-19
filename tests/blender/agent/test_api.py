@@ -89,11 +89,15 @@ def test_update_answers_in_one_line(make_snag) -> None:
 	assert snagtag.update("S1", message="Halfway") == "S1 stays wip; the thread has 2 entries"
 
 
-def test_the_agent_cannot_close_a_snag(make_snag) -> None:
-	make_snag()
-
-	with pytest.raises(SnagError, match="only the user sets closed"):
-		snagtag.update("S1", status="closed")
+def test_agent_can_archive_and_a_followup_restores_the_original_snag(make_snag) -> None:
+	make_snag("Gap")
+	snagtag.update("S1", status="closed", message="Fixed")
+	assert "S1 " not in snagtag.find()
+	assert 'S1 closed "Gap"' in snagtag.find(status="closed")
+	assert "agent -> closed: Fixed" in snagtag.get("S1")
+	snagtag.update("S1", message="Follow-up")
+	assert 'S1 open "Gap"' in snagtag.find()
+	assert snagtag.get("S1").endswith("agent -> open: Follow-up")
 
 
 def test_help_prints_the_reference(capsys: pytest.CaptureFixture[str]) -> None:

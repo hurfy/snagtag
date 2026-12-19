@@ -15,4 +15,4 @@ license = [
 tags = ["3D View", "Development"]
 
 [permissions]
-files = "Writes a copy of the snags and their shots beside the .blend file"
+files = "Writes snags and their shots beside the .blend file"

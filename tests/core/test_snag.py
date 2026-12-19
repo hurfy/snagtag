@@ -30,19 +30,18 @@ def test_agent_takes_a_snag_into_work_with_one_entry() -> None:
 	assert (entry.author, entry.time, entry.status, entry.text) == (Author.AGENT, NOON, Status.WIP, "Looking at it")
 
 
-@pytest.mark.parametrize("status", [Status.OPEN, Status.CLOSED])
-def test_agent_cannot_open_or_close(status: Status) -> None:
+def test_agent_cannot_assign_open_directly() -> None:
 	snag = open_snag()
 	snag.change(Author.AGENT, NOON, status=Status.WIP)
 
 	with pytest.raises(SnagError, match="only the user"):
-		snag.change(Author.AGENT, NOON, status=status)
+		snag.change(Author.AGENT, NOON, status=Status.OPEN)
 
 	assert snag.status is Status.WIP
 	assert len(snag.thread) == 1
 
 
-@pytest.mark.parametrize("status", [Status.WIP, Status.QUESTION, Status.WAITING])
+@pytest.mark.parametrize("status", [Status.WIP, Status.QUESTION, Status.WAITING, Status.CLOSED])
 def test_user_cannot_set_the_agents_statuses(status: Status) -> None:
 	snag = open_snag()
 
@@ -50,12 +49,26 @@ def test_user_cannot_set_the_agents_statuses(status: Status) -> None:
 		snag.change(Author.USER, NOON, status=status)
 
 
-def test_agent_cannot_touch_a_closed_snag() -> None:
+@pytest.mark.parametrize("author", list(Author))
+def test_new_message_reopens_a_closed_snag_in_the_same_entry(author: Author) -> None:
 	snag = open_snag()
-	snag.change(Author.USER, NOON, status=Status.CLOSED)
+	snag.change(Author.AGENT, NOON, status=Status.CLOSED, message="Fixed")
+	assert snag.status is Status.CLOSED
+	snag.change(author, NOON, message="One more thing")
+	assert snag.status is Status.OPEN
+	assert snag.thread == [
+		Entry(Author.AGENT, NOON, "Fixed", Status.CLOSED),
+		Entry(author, NOON, "One more thing", Status.OPEN),
+	]
 
-	with pytest.raises(SnagError, match="S3 is closed: only the user closes or reopens a snag"):
-		snag.change(Author.AGENT, NOON, message="Still there?")
+
+def test_empty_reply_does_not_reopen() -> None:
+	snag = open_snag()
+	snag.change(Author.AGENT, NOON, status=Status.CLOSED)
+	with pytest.raises(SnagError):
+		snag.change(Author.USER, NOON, message="   ")
+	assert snag.status is Status.CLOSED
+	assert len(snag.thread) == 1
 
 
 def test_user_returns_a_waiting_snag_with_a_message() -> None:

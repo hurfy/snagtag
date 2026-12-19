@@ -4,15 +4,16 @@ import time
 from collections.abc import Callable
 from typing import Any, ClassVar
 
-import blf
 import bpy
+import gpu
+from mathutils import Vector
 
 from ..core import Fade, Snag
 from .badge import BadgePainter
-from .painter import StrokePainter
 from .palette import StatusPalette
 from .placement import SnagPlacement
 from .snags import ViewportSnags
+from .ui import Canvas, Theme
 
 
 class SnagOverlay:
@@ -56,51 +57,59 @@ class SnagOverlay:
 
 		viewport = ViewportSnags(bpy.context)
 
-		if not viewport.ready:
+		if not viewport.ready or not viewport.snags():
 			return
 
 		region = viewport.region
-		painter = StrokePainter()
 		sight = viewport.sight()
 
 		for snag, opacity in self._opacities(viewport, sight.drawing):
 			colour = StatusPalette.faded(StatusPalette.colour(snag.status), opacity)
-			strokes = SnagPlacement(snag).strokes(self._view(snag, sight.view(snag)))
-			painter.paint(strokes, colour, (region.width, region.height))
+			placement = SnagPlacement(snag)
+			strokes = placement.strokes(self._view(snag, sight.view(snag)))
+			placement.painter.paint(strokes, colour, (region.width, region.height))
 
 	def draw_labels_and_badges(self) -> None:
 		"""Write the labels of the snags at their viewpoint and draw the badges of the other snags."""
 
 		viewport = ViewportSnags(bpy.context)
 
-		if not viewport.ready:
+		if not viewport.ready or not viewport.snags():
 			return
 
 		self._fading = False
 		sight = viewport.sight()
 
-		font = viewport.font()
-		blf.enable(font, blf.SHADOW)
-		blf.shadow(font, 3, 0.0, 0.0, 0.0, 0.8)
+		drawings = self._opacities(viewport, sight.drawing)
+		visible = self._opacities(viewport, viewport.badge)
+		if drawings or visible:
+			s = viewport.scale
+			before: Any = gpu.state.blend_get()
+			try:
+				if drawings:
+					ui = Canvas(s)
+					for snag, opacity in drawings:
+						box = viewport.label(snag, self._view(snag, sight.view(snag)))
+						if box is None:
+							continue
+						low = Vector((box.x, box.y))
+						high = low + Vector((box.width, box.height))
+						ui.box(low, high, 7 * s, StatusPalette.faded(Theme.INPUT, opacity * 0.94))
+						ink = StatusPalette.faded(StatusPalette.colour(snag.status), opacity)
+						y = box.y + box.height / 2
+						ui.box(Vector((box.x + 8 * s, y - 3.5 * s)), Vector((box.x + 15 * s, y + 3.5 * s)), 4 * s, ink)
+						ui.text(
+							box.text, viewport.LABEL_SIZE, StatusPalette.faded(Theme.TEXT, opacity), box.x + 21 * s, y
+						)
 
-		for snag, opacity in self._opacities(viewport, sight.drawing):
-			box = viewport.label(snag, self._view(snag, sight.view(snag)))
-
-			if box is not None:
-				viewport.font()
-				blf.color(font, *StatusPalette.faded(StatusPalette.colour(snag.status), opacity))
-				blf.position(font, box.x, box.y, 0)
-				blf.draw(font, snag.headline)
-
-		blf.disable(font, blf.SHADOW)
-
-		badges = BadgePainter(ViewportSnags.BADGE_RADIUS, viewport.scale)
-
-		for snag, opacity in self._opacities(viewport, viewport.badge):
-			centre = viewport.centre(snag)
-
-			if centre is not None:
-				badges.paint(centre, snag, opacity)
+				if visible:
+					badges = BadgePainter(ViewportSnags.BADGE_RADIUS, s)
+					for snag, opacity in visible:
+						centre = viewport.centre(snag)
+						if centre is not None:
+							badges.paint(centre, snag, opacity)
+			finally:
+				gpu.state.blend_set(before)
 
 		if self._fading and not bpy.app.timers.is_registered(self.redraw):
 			bpy.app.timers.register(self.redraw, first_interval=self._FRAME)

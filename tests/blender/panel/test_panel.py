@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 import bpy
-import pytest
 
 import snagtag
 from snagtag.core import Status, Stroke
@@ -79,49 +78,33 @@ def test_an_empty_message_sends_nothing(make_snag) -> None:
 	assert SnagStore().load(1).thread == []
 
 
-def test_closing_from_the_panel_adds_the_status_to_the_thread(make_snag) -> None:
+def test_only_delete_remains_for_manual_management() -> None:
+	assert "set_status" not in dir(bpy.ops.snagtag)
+	assert "delete" in dir(bpy.ops.snagtag)
+
+
+def test_reply_from_archive_reopens_and_keeps_focus(make_snag) -> None:
 	make_snag("Gap")
-
-	bpy.ops.snagtag.set_status(snag=1, status="closed")
-
-	assert snagtag.get("S1").startswith('S1 closed "Gap"')
-	assert last_entry("S1") == "  user -> closed"
-
-
-def test_a_closed_snag_returns_to_open(make_snag) -> None:
-	make_snag("Gap")
-	bpy.ops.snagtag.set_status(snag=1, status="closed")
-
-	bpy.ops.snagtag.set_status(snag=1, status="open")
-
-	assert last_entry("S1") == "  user -> open"
-
-
-def test_the_panel_returns_to_open_only_a_waiting_or_closed_snag(make_snag) -> None:
-	for title in ("Gap", "Seam", "Hole", "Dent"):
-		make_snag(title)
-
-	statuses(Status.OPEN, Status.WIP, Status.WAITING, Status.CLOSED)
-	rows = [SnagRow(snag) for snag in SnagStore().snags(bpy.context.scene)]
-
-	assert [row.choices for row in rows] == [
-		[Status.CLOSED],
-		[Status.CLOSED],
-		[Status.CLOSED, Status.OPEN],
-		[Status.OPEN],
-	]
-
-
-def test_a_waiting_snag_goes_back_to_open_only_with_a_reason(make_snag) -> None:
-	make_snag("Gap")
-	statuses(Status.WAITING)
-
-	with pytest.raises(RuntimeError, match="Say why snag 1 goes back to open"):
-		bpy.ops.snagtag.set_status(snag=1, status="open")
-
-	bpy.ops.snagtag.set_status(snag=1, status="open", reason="Still loose")
-
+	make_snag("Hole")
+	snagtag.update(1, status="closed", message="Fixed")
+	panel = bpy.context.scene.snagtag_panel
+	panel.filter = "archive"
+	panel.draft = "Still loose"
+	assert listed("active") == ["S1", "S2"]
+	assert panel.filter == "active"
+	assert panel.active_index == 0
 	assert last_entry("S1") == "  user -> open: Still loose"
+	assert panel.draft == ""
+
+
+def test_blank_panel_message_leaves_the_snag_closed(make_snag) -> None:
+	make_snag("Gap")
+	snagtag.update(1, status="closed")
+	panel = bpy.context.scene.snagtag_panel
+	panel.filter = "archive"
+	panel.draft = "   "
+	assert listed("archive") == ["S1"]
+	assert last_entry("S1") == "  agent -> closed"
 
 
 def test_the_delete_key_takes_the_snag_chosen_in_the_list_only_over_the_list(make_snag) -> None:

@@ -1,4 +1,4 @@
-"""The snag being drawn: its strokes wait here, shown in every viewport, until Enter, Escape or another tool."""
+"""The unfinished snag shows its strokes in their original views until Enter, Escape or another tool."""
 
 from typing import Any, ClassVar
 
@@ -7,7 +7,7 @@ from bpy.app.handlers import persistent
 
 from ..core import Snag, Status, Viewpoint
 from ..core.view import Vector2
-from ..viewport import SnagOverlay
+from ..viewport import SnagOverlay, ViewportSnags
 from ..viewport.painter import StrokePainter
 from ..viewport.palette import StatusPalette
 from .session import SnagDrawing
@@ -22,12 +22,13 @@ class PendingSnag:
 
 	TOOL = "snagtag.snag"
 	HINT = (
-		"Snag: drag to draw, a click makes a dot · Shift drag: steady line · Ctrl drag: erase · Ctrl+Z: undo a stroke"
-		" · Turn the view to draw from another side · Enter: keep and write · Esc: drop"
+		"Enter  Save & chat     Esc  Discard     Ctrl-drag  Erase     Ctrl+Z  Undo stroke     "
+		"Shift-drag  Steady line     Orbit to add another view"
 	)
 
 	_drawing: ClassVar[SnagDrawing | None] = None
 	_handler: ClassVar[Any] = None
+	_painter: ClassVar[StrokePainter | None] = None
 
 	@classmethod
 	def add_stroke(cls, scene: bpy.types.Scene, viewpoint: Viewpoint, pixels: list[Vector2], thickness: float) -> None:
@@ -80,8 +81,8 @@ class PendingSnag:
 	def undo_stroke(cls) -> None:
 		"""Take back the last stroke; a snag left without strokes is dropped."""
 
-		if cls._drawing is not None and cls._drawing.strokes:
-			cls._drawing.strokes.pop()
+		if cls._drawing is not None:
+			cls._drawing.undo_stroke()
 
 		if cls._drawing is not None and not cls._drawing.strokes:
 			cls.drop()
@@ -96,13 +97,14 @@ class PendingSnag:
 
 		cls._drawing = None
 		cls._handler = None
+		cls._painter = None
 
 	@classmethod
 	def _draw(cls) -> None:
 		context = bpy.context
 		region = context.region
 
-		if cls._drawing is None or region is None:
+		if cls._drawing is None or region is None or context.scene != cls._drawing.scene:
 			return
 
 		# A draw handler may not change the file: the timer keeps the snag right after this redraw
@@ -112,8 +114,15 @@ class PendingSnag:
 
 			return
 
-		strokes = [(stroke.points, stroke.thickness) for stroke in cls._drawing.strokes]
-		StrokePainter().paint(strokes, StatusPalette.colour(Status.OPEN), (region.width, region.height))
+		strokes = cls._drawing.visible(ViewportSnags(context).viewpoint())
+
+		if not strokes:
+			return
+
+		if cls._painter is None:
+			cls._painter = StrokePainter()
+
+		cls._painter.paint(strokes, StatusPalette.colour(Status.OPEN), (region.width, region.height))
 
 	@classmethod
 	def _left_tool(cls, context: bpy.types.Context) -> bool:

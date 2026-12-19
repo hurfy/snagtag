@@ -37,6 +37,28 @@ class SnagDrawing:
 		self.scene = scene
 		self.strokes: list[ProjectedStroke] = []
 		self.views: list[Viewpoint] = []
+		self._lines: dict[int, list[tuple[list[Vector], float]]] = {}
+
+	def _view_index(self, viewpoint: Viewpoint) -> int | None:
+		return next((i for i, own in enumerate(self.views) if own.matches(viewpoint)), None)
+
+	def visible(self, viewpoint: Viewpoint) -> list[tuple[list[Vector], float]]:
+		"""Keep the unfinished line batches separate by view, just like stored drawings."""
+
+		view = self._view_index(viewpoint)
+
+		if view is None:
+			return []
+
+		if view not in self._lines:
+			self._lines[view] = [(stroke.points, stroke.thickness) for stroke in self.strokes if stroke.view == view]
+
+		return self._lines[view]
+
+	def undo_stroke(self) -> None:
+		if self.strokes:
+			stroke = self.strokes.pop()
+			self._lines.pop(stroke.view, None)
 
 	def add_stroke(self, viewpoint: Viewpoint, pixels: Sequence[Vector2], thickness: float = 3.0) -> None:
 		"""Put a line drawn on the screen onto the scene as seen from ``viewpoint``; a new view joins the snag's views.
@@ -56,7 +78,7 @@ class SnagDrawing:
 		if not hits:
 			return
 
-		view = next((number for number, own in enumerate(self.views) if own.matches(viewpoint)), None)
+		view = self._view_index(viewpoint)
 
 		if view is None:
 			view = len(self.views)
@@ -64,6 +86,7 @@ class SnagDrawing:
 
 		points, objects = [point for point, _ in hits], [obj for _, obj in hits]
 		self.strokes.append(ProjectedStroke(points, objects, thickness, view))
+		self._lines.pop(view, None)
 
 	def erase(self, viewpoint: Viewpoint, pixel: Vector2, radius: float) -> None:
 		"""Erase the stroke points drawn within ``radius`` pixels of ``pixel``, splitting strokes where they break.
@@ -74,7 +97,7 @@ class SnagDrawing:
 
 		geometry = ViewGeometry(viewpoint)
 		centre = Vector(pixel)
-		view = next((number for number, own in enumerate(self.views) if own.matches(viewpoint)), None)
+		view = self._view_index(viewpoint)
 		strokes: list[ProjectedStroke] = []
 
 		for stroke in self.strokes:
@@ -86,6 +109,9 @@ class SnagDrawing:
 			strokes += self._pieces(stroke, kept)
 
 		self.strokes = strokes
+
+		if view is not None:
+			self._lines.pop(view, None)
 
 	def finish(self) -> Snag:
 		"""Make the snag: the objects under the strokes, most covered first, and the first of them as the anchor.

@@ -1,12 +1,13 @@
 """The chat window of a snag over the viewport: open after drawing, from its badge or its label."""
 
+from datetime import date
 from typing import Any, ClassVar
 
 import bpy
 from bpy.props import IntProperty
 from mathutils import Vector
 
-from ..core import SnagError, Status
+from ..core import SnagError
 from ..result import Result
 from ..viewport import SNAGTAG_GGT_badges, ViewportSnags
 from .session import ChatKey, ChatSession, KeyPress
@@ -14,7 +15,7 @@ from .window import ChatWindow
 
 
 class SNAGTAG_OT_chat(bpy.types.Operator):
-	"""Open the snag's chat: read its thread, write to it, close the snag"""
+	"""Open the snag's chat: read the thread and reply"""
 
 	bl_idname = "snagtag.chat"
 	bl_label = "Snag Chat"
@@ -28,18 +29,28 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 
 	_SCROLL = 40.0
 	_WHEEL: ClassVar[dict[str, float]] = {"WHEELUPMOUSE": 1.0, "WHEELDOWNMOUSE": -1.0}
-	_CLICKS = frozenset({"LEFTMOUSE", "RIGHTMOUSE", "MIDDLEMOUSE"})
-	_PASSING = frozenset({"MOUSEMOVE", "INBETWEEN_MOUSEMOVE", "TIMER", "TIMER_REPORT", "WINDOW_DEACTIVATE"})
+	_CLICKS = frozenset({"LEFTMOUSE", "RIGHTMOUSE"})
+	_PASSING = frozenset({
+		"MOUSEMOVE",
+		"INBETWEEN_MOUSEMOVE",
+		"MIDDLEMOUSE",
+		"TIMER",
+		"TIMER_REPORT",
+		"WINDOW_DEACTIVATE",
+	})
 
 	# The chat open in each viewport region, by the region's pointer: one at a time there
 	_open: ClassVar[dict[int, "SNAGTAG_OT_chat"]] = {}
 	_handler: ClassVar[Any] = None
+	_dismissal: ClassVar[tuple[int, int, int] | None] = None
 
 	def __init__(self, *args: Any, **kwargs: Any) -> None:
 		super().__init__(*args, **kwargs)
 		self._session = ChatSession(0)
 		self._region: Any = None
 		self._pointed: Vector | None = None
+		self._layout: ChatWindow | None = None
+		self._key: tuple[Any, ...] = ()
 		self._closed = False
 
 	@classmethod
@@ -50,7 +61,23 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 			chat._closed = True
 
 		cls._open.clear()
+		cls._dismissal = None
+
+		if bpy.app.timers.is_registered(cls._expire_dismissal):
+			bpy.app.timers.unregister(cls._expire_dismissal)
+
 		ChatSession.forget()
+
+	@staticmethod
+	def _expire_dismissal() -> None:
+		SNAGTAG_OT_chat._dismissal = None
+
+	@classmethod
+	def take_dismissal(cls, region: bpy.types.Region, event: bpy.types.Event) -> bool:
+		"""Identify a press passed from the chat to the brush in this event dispatch."""
+
+		press, cls._dismissal = cls._dismissal, None
+		return press == (region.as_pointer(), event.mouse_x, event.mouse_y)
 
 	@classmethod
 	def register(cls) -> None:
@@ -86,6 +113,9 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		self._session = ChatSession(self.snag)
 		self._region = region
 		self._open[key] = self
+		scene: Any = context.scene
+		if scene is not None:
+			scene.snagtag_panel.follow(scene.snagtag.snags, self.snag)
 		SNAGTAG_GGT_badges.hush(region, self.snag)
 		region.tag_redraw()
 
@@ -98,24 +128,30 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		if self._closed or not self._exists():
 			return self._close()
 
+		if event.type in self._PASSING and event.type != "MOUSEMOVE":
+			return {"PASS_THROUGH"}
+
 		region = self._region
 		pixel = Vector((event.mouse_x - region.x, event.mouse_y - region.y))
-		window = self.window(context)
 
-		if event.type in self._PASSING:
-			self._point(window, pixel)
+		# Pointer motion only needs hit boxes from the last draw, even while the view is moving.
+		if event.type == "MOUSEMOVE":
+			self._point(self._layout or self.window(context), pixel)
 			return {"PASS_THROUGH"}
 
 		if event.type in self._WHEEL:
+			window = self.window(context)
 			if not window.holds(pixel):
 				return {"PASS_THROUGH"}
 
-			self._session.scroll = max(0.0, self._session.scroll + self._WHEEL[event.type] * self._SCROLL)
-			region.tag_redraw()
+			step = self._WHEEL[event.type] * self._SCROLL * window.scale
+			self._session.scroll = max(0.0, min(window.content - window.thread, window.scroll + step))
+			if self._session.scroll != window.scroll:
+				region.tag_redraw()
 			return {"RUNNING_MODAL"}
 
 		if event.type in self._CLICKS:
-			return self._click(context, event, window, pixel)
+			return self._click(context, event, self.window(context), pixel)
 
 		if event.value != "PRESS":
 			return {"PASS_THROUGH"}
@@ -128,12 +164,30 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		region, session = self._region, self._session
 		snag = session.snag
 		viewport = ViewportSnags(context)
-		view = viewport.sight().view(snag) if viewport.ready else None
+		view = viewport.sight().view(snag) if len(snag.views) > 1 and viewport.ready else None
 		size = (region.width, region.height)
-		right = self._sidebar(context)
-		return ChatWindow(
-			snag, session.draft, viewport.scale, size, right, view, session.scroll, self._pointed, session.notice
-		)
+		scale = viewport.scale
+		right, max_height = self._sidebar(context, scale)
+		draft = session.draft
+		# The layout keeps the snapshot alive, so another snag cannot reuse its id.
+		key = (id(snag), size, right, max_height, scale, view, draft.text, draft.caret, session.notice, date.today())
+		if self._layout is None or self._key != key or session.scroll != self._layout.scroll:
+			self._layout = ChatWindow(
+				snag,
+				draft,
+				scale,
+				size,
+				right,
+				view,
+				session.scroll,
+				self._pointed,
+				session.notice,
+				max_height=max_height,
+			)
+			self._key = key
+			session.scroll = self._layout.scroll
+		self._layout.pointed = self._pointed
+		return self._layout
 
 	@classmethod
 	def _paint(cls) -> None:
@@ -152,23 +206,71 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 
 	def _click(self, context: bpy.types.Context, event: bpy.types.Event, window: ChatWindow, pixel: Vector) -> Result:
 		if not window.holds(pixel):
-			# A click elsewhere closes the chat and does what it does there
-			if event.value == "PRESS":
-				self._close()
-				return {"FINISHED", "PASS_THROUGH"}
+			if event.value != "PRESS":
+				return {"PASS_THROUGH"}
 
-			return {"PASS_THROUGH"}
+			self._close()
+
+			# While a modal chat is open Blender can skip the gizmo and forward a badge
+			# click straight to the brush. Resolve the visible target before passing it on.
+			if context.region == self._region and SNAGTAG_OT_chat._activate_badge(context, event, pixel):
+				return {"FINISHED"}
+
+			if event.type == "LEFTMOUSE":
+				SNAGTAG_OT_chat._dismissal = (self._region.as_pointer(), event.mouse_x, event.mouse_y)
+
+				if not bpy.app.timers.is_registered(SNAGTAG_OT_chat._expire_dismissal):
+					bpy.app.timers.register(SNAGTAG_OT_chat._expire_dismissal)
+
+			return {"FINISHED", "PASS_THROUGH"}
 
 		button = window.button_at(pixel)
 
-		if button is not None and event.type == "LEFTMOUSE" and event.value == "PRESS":
-			return self._button(context, button.name)
+		if event.type == "LEFTMOUSE" and event.value == "PRESS":
+			if button is not None:
+				return self._button(context, button.name)
+
+			caret = window.caret_at(pixel)
+
+			if caret is not None:
+				self._session.draft.caret = caret
+				self._region.tag_redraw()
 
 		return {"RUNNING_MODAL"}
 
+	@staticmethod
+	def _activate_badge(context: bpy.types.Context, event: bpy.types.Event, pixel: Vector) -> bool:
+		region = context.region
+
+		if region is None or not (0 <= pixel.x < region.width and 0 <= pixel.y < region.height):
+			return False
+
+		if event.shift or event.ctrl or event.alt or event.oskey:
+			return False
+
+		viewport = ViewportSnags(context)
+		target = viewport.badge_at(pixel) if viewport.ready else None
+
+		if target is None:
+			return False
+
+		operators: Any = bpy.ops
+
+		if event.type == "LEFTMOUSE":
+			operators.snagtag.jump("INVOKE_DEFAULT", snag=target.number, view=0)
+		else:
+			operators.snagtag.chat("INVOKE_DEFAULT", snag=target.number)
+
+		return True
+
 	def _press(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
+		if event.type in ("UP_ARROW", "DOWN_ARROW") and not (event.ctrl or event.alt or event.oskey):
+			self._session.draft.caret = self.window(context).vertical(-1 if event.type == "UP_ARROW" else 1)
+			self._region.tag_redraw()
+			return {"RUNNING_MODAL"}
+
 		manager: Any = context.window_manager
-		clipboard = manager.clipboard if event.type == "V" else ""
+		clipboard = manager.clipboard if event.type == "V" and (event.ctrl or event.oskey) else ""
 		press = KeyPress(event.type, event.unicode, event.ctrl, event.alt, event.shift, event.oskey)
 		key = self._session.press(press, clipboard)
 
@@ -198,19 +300,12 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 			self._region.tag_redraw()
 			return {"RUNNING_MODAL"}
 
-		if name == "delete":
-			self._close()
-			operators.snagtag.delete("INVOKE_DEFAULT", snag=number)
-			return {"FINISHED"}
-
 		if name in ("previous", "next"):
 			snag = self._session.snag
 			shown = ViewportSnags(context).sight().view(snag)
 			step = -1 if name == "previous" else 1
 			view = 0 if shown is None and step > 0 else ((shown or 0) + step) % len(snag.views)
 			operators.snagtag.jump("INVOKE_DEFAULT", snag=number, view=view)
-		elif self._session.answer(Status.CLOSED if name == "close" else Status.OPEN):
-			bpy.ops.ed.undo_push(message="Snag Status")
 
 		self._region.tag_redraw()
 		return {"RUNNING_MODAL"}
@@ -219,14 +314,15 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		"""Light the button under the pointer, and redraw when that changes."""
 
 		button = window.button_at(pixel)
-		was = window.button_at(self._pointed) if self._pointed is not None else None
+		was = window.button_at(self._pointed)
 		self._pointed = pixel
 
-		if button != was:
+		if button is not was:
 			self._region.tag_redraw()
 
 	def _close(self) -> Result:
 		self._closed = True
+		self._layout = None
 
 		try:
 			key = self._region.as_pointer()
@@ -250,14 +346,23 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 
 		return True
 
-	def _sidebar(self, context: bpy.types.Context) -> float:
-		"""Pixels on the right the sidebar covers: the viewport runs under it when regions overlap."""
+	def _sidebar(self, context: bpy.types.Context, scale: float) -> tuple[float, float | None]:
+		"""Right inset and optional height limit where the sidebar overlaps the viewport."""
 
 		preferences = context.preferences
 		area = context.area
-
 		if area is None or preferences is None or not preferences.system.use_region_overlap:
-			return 0.0
+			return 0.0, None
 
 		sidebar = next((region for region in area.regions if region.type == "UI"), None)
-		return float(sidebar.width) if sidebar is not None and sidebar.width > 1 else 0.0
+		if sidebar is None or sidebar.width <= 1 or sidebar.alignment != "RIGHT":
+			return 0.0, None
+
+		# Our tab normally ends after six rows and the action bar. Reserve its controls and
+		# both margins up front, so growing a draft or thread never shifts the chat sideways.
+		if getattr(sidebar, "active_panel_category", "") == "Snagtag" and not getattr(sidebar, "search_filter", ""):
+			space = sidebar.y + sidebar.height - self._region.y - (360 + 32) * scale
+			if space >= 260 * scale:
+				return 0.0, space
+
+		return float(sidebar.width), None

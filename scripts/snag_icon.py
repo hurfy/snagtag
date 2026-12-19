@@ -1,4 +1,4 @@
-"""Writes the Snag tool icon: a speech bubble with an exclamation mark, in the colours of Blender's toolbar icons.
+"""Build the monochrome location marker used by the Snag tool.
 
 Run ``py -3 scripts/snag_icon.py``; it rewrites ``src/snagtag/drawing/icons/snag.dat``. The file is Blender's
 triangle icon format: ``VCO`` and a zero byte, width and height 255, an offset of 0, 0, then the corners of every
@@ -13,7 +13,6 @@ type Point = tuple[float, float]
 type Colour = tuple[int, int, int, int]
 
 GREY: Colour = (229, 229, 229, 255)
-ACCENT: Colour = (117, 255, 175, 255)
 TARGET = Path(__file__).parent.parent / "src" / "snagtag" / "drawing" / "icons" / "snag.dat"
 
 
@@ -56,53 +55,21 @@ class TriangleIcon:
 
 
 class SnagIcon:
-	"""A speech bubble with an exclamation mark: a remark about something wrong."""
+	"""An outlined location marker with a solid centre, sized for Blender's tool column."""
 
-	LEFT, RIGHT, BOTTOM, TOP = 24.0, 232.0, 68.0, 234.0
-	CORNER = 46.0
-	WIDTH = 20.0
-	TAIL: tuple[Point, Point, Point] = ((62.0, 80.0), (112.0, 80.0), (40.0, 20.0))
-	CORNER_STEPS = 12
+	CENTRE = (128.0, 149.0)
 
 	def draw(self, icon: TriangleIcon) -> None:
-		"""Add the bubble, its tail and the mark."""
-
-		outer = self._rounded(self.CORNER, 0.0)
-		inner = self._rounded(self.CORNER - self.WIDTH, self.WIDTH)
+		outer = self._outline(78, 45, 11)
+		inner = self._outline(60, 59, 2)
 		icon.band(inner, outer, GREY)
+		dot = [self._around(self.CENTRE, 25, 360 * step / 32) for step in range(33)]
+		icon.fan(self.CENTRE, dot, GREY)
 
-		first, second, tip = self.TAIL
-		icon.fan(tip, [first, second], GREY)
-
-		self._mark(icon)
-
-	def _rounded(self, radius: float, inset: float) -> list[Point]:
-		"""The outline of the bubble, ``inset`` inwards, as a closed row of points."""
-
-		left, right = self.LEFT + inset, self.RIGHT - inset
-		bottom, top = self.BOTTOM + inset, self.TOP - inset
-		corners = [
-			((right - radius, top - radius), 0.0),
-			((left + radius, top - radius), 90.0),
-			((left + radius, bottom + radius), 180.0),
-			((right - radius, bottom + radius), 270.0),
-		]
-		points = [
-			self._around(centre, radius, start + 90.0 * step / self.CORNER_STEPS)
-			for centre, start in corners
-			for step in range(self.CORNER_STEPS + 1)
-		]
-		return [*points, points[0]]
-
-	def _mark(self, icon: TriangleIcon) -> None:
-		# A bar narrowing downwards and a round dot under it
-		middle = (self.LEFT + self.RIGHT) / 2
-		top, bottom = 202.0, 128.0
-		bar = [(middle - 17.0, top), (middle - 11.0, bottom), (middle + 11.0, bottom), (middle + 17.0, top)]
-		icon.fan((middle, (top + bottom) / 2), [*bar, bar[0]], ACCENT)
-
-		dot = (middle, 103.0)
-		icon.fan(dot, [self._around(dot, 14.0, 360.0 * step / 32) for step in range(33)], ACCENT)
+	def _outline(self, radius: float, base: float, tip: float) -> list[Point]:
+		crown = [self._around(self.CENTRE, radius, -40 + 260 * i / 48) for i in range(49)]
+		end = [self._around((128, base), tip, 220 + 100 * i / 8) for i in range(9)]
+		return [*crown, *end, crown[0]]
 
 	@staticmethod
 	def _around(centre: Point, radius: float, degrees: float) -> Point:

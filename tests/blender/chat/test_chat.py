@@ -1,13 +1,14 @@
 """A snag's chat over the viewport: the keys that write and send, its answers and how its window is laid out."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import bpy
 import pytest
 from mathutils import Vector
 
 import snagtag
-from snagtag.chat import ChatKey, ChatSession, ChatWindow, KeyPress, TextWrap
+from snagtag.chat import ChatKey, ChatSession, ChatWindow, KeyPress, SNAGTAG_OT_chat, TextWrap, operator
 from snagtag.core import Author, ChatDraft, Snag, Status
 from snagtag.storage import SnagStore
 
@@ -46,6 +47,33 @@ def test_enter_sends_and_escape_dismisses(make_snag) -> None:
 	assert session.press(KeyPress("RET", "\r")) is ChatKey.SEND
 	assert session.press(KeyPress("NUMPAD_ENTER")) is ChatKey.SEND
 	assert session.press(KeyPress("ESC")) is ChatKey.DISMISS
+
+
+@pytest.mark.parametrize(("button", "action"), [("LEFTMOUSE", "jump"), ("RIGHTMOUSE", "chat")])
+def test_one_click_on_a_badge_works_while_another_chat_is_open(monkeypatch, button, action) -> None:
+	calls = []
+	region = SimpleNamespace(as_pointer=lambda: 42, width=1200, height=800)
+	context = SimpleNamespace(region=region)
+	chat = SimpleNamespace(_region=region, _close=lambda: calls.append("dismiss"))
+	window = ChatWindow(Snag(26, "Scene"), ChatDraft(), 1, REGION)
+	event = SimpleNamespace(
+		type=button, value="PRESS", mouse_x=440, mouse_y=400, shift=False, ctrl=False, alt=False, oskey=False
+	)
+
+	target = Snag(25, "Scene")
+	viewport = SimpleNamespace(ready=True, badge_at=lambda pixel: target)
+	monkeypatch.setattr(operator, "ViewportSnags", lambda context: viewport)
+	ops = SimpleNamespace(
+		jump=lambda mode, snag, view: calls.append(("jump", snag, view)),
+		chat=lambda mode, snag: calls.append(("chat", snag, 0)),
+	)
+	monkeypatch.setattr(operator, "bpy", SimpleNamespace(ops=SimpleNamespace(snagtag=ops), app=bpy.app))
+
+	result = SNAGTAG_OT_chat._click(chat, context, event, window, Vector((440, 400)))
+
+	assert result == {"FINISHED"}
+	assert calls == ["dismiss", (action, 25, 0)]
+	assert not SNAGTAG_OT_chat.take_dismissal(region, event)
 
 
 def test_shortcuts_go_to_blender_but_altgr_letters_are_typed(make_snag) -> None:
@@ -88,28 +116,26 @@ def test_an_empty_draft_sends_nothing(make_snag) -> None:
 	assert SnagStore().load(1).thread == []
 
 
-def test_closing_takes_the_draft_as_its_message(make_snag) -> None:
+def test_sending_a_reply_reopens_a_closed_snag_and_keeps_history(make_snag) -> None:
 	make_snag("Gap")
 	session = ChatSession(1)
-	typed(session, "Good")
-
-	assert session.answer(Status.CLOSED)
-	assert last_entry("S1") == "  user -> closed: Good"
-
-
-def test_a_waiting_snag_goes_back_to_open_only_with_a_word_on_what_is_wrong(make_snag) -> None:
-	make_snag("Gap")
-	snagtag.update("S1", status="waiting", message="Fixed")
-	session = ChatSession(1)
-
-	assert not session.answer(Status.OPEN)
-	assert session.notice == ChatSession.REASON
-
 	typed(session, "Still loose")
-
-	assert session.notice == ""
-	assert session.answer(Status.OPEN)
+	snagtag.update(1, status="closed", message="Fixed")
+	assert session.snag.status is Status.CLOSED
+	assert session.send()
 	assert last_entry("S1") == "  user -> open: Still loose"
+	assert session.snag.status is Status.OPEN
+	assert len(session.snag.thread) == 3
+	assert session.draft == ChatDraft()
+
+
+def test_a_blank_draft_does_not_reopen_an_archive_entry(make_snag) -> None:
+	make_snag("Gap")
+	snagtag.update(1, status="closed")
+	session = ChatSession(1)
+	typed(session, "   ")
+	assert not session.send()
+	assert session.snag.status is Status.CLOSED
 
 
 def test_the_draft_waits_for_the_chat_to_open_again(make_snag) -> None:
@@ -125,18 +151,11 @@ def window_of(snag: Snag, **kwargs) -> ChatWindow:
 	return ChatWindow(snag, ChatDraft(), 1.0, REGION, **kwargs)
 
 
-def test_the_window_offers_the_answers_the_status_allows() -> None:
-	names = {}
-
-	for status in (Status.OPEN, Status.WAITING, Status.CLOSED):
+def test_chat_has_no_manual_status_or_deletion_controls() -> None:
+	for status in Status:
 		window = window_of(Snag(1, "Scene", status=status))
-		names[status] = [button.name for button in window.buttons]
-
-	assert names == {
-		Status.OPEN: ["dismiss", "delete", "close", "send"],
-		Status.WAITING: ["dismiss", "delete", "reopen", "close", "send"],
-		Status.CLOSED: ["dismiss", "delete", "reopen", "send"],
-	}
+		assert [button.name for button in window.buttons] == ["dismiss", "send"]
+		assert window.high.y - window.low.y <= 110
 
 
 def test_a_snag_with_several_views_gets_buttons_to_step_through_them(top_view) -> None:

@@ -6,6 +6,7 @@ import bpy
 from bpy.props import FloatProperty
 from mathutils import Vector
 
+from ..chat import SNAGTAG_OT_chat
 from ..core import HandStroke, Status, Viewpoint
 from ..result import Result
 from ..viewport import SnagOverlay, ViewpointReader
@@ -69,7 +70,9 @@ class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
 		self._area = area
 		self._region = region
 		self._hand = HandStroke(self.smoothing)
-		self._hand.move(self._pixel(event))
+		pixel = self._pixel(event)
+		self._hand.move(pixel)
+		self._dismiss_at = pixel if SNAGTAG_OT_chat.take_dismissal(region, event) else None
 
 		space: Any = bpy.types.SpaceView3D
 		self._handler = space.draw_handler_add(self._draw_line, (), "WINDOW", "POST_PIXEL")
@@ -78,14 +81,25 @@ class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
 		return {"RUNNING_MODAL"}
 
 	def modal(self, context: bpy.types.Context, event: bpy.types.Event) -> Result:
-		self._area.tag_redraw()
-
 		if event.type in self._MOVES:
-			self._hand.move(self._pixel(event), steady=event.shift)
+			pixel = self._pixel(event)
+
+			if self._dismiss_at is not None:
+				if (Vector(pixel) - Vector(self._dismiss_at)).length < 5:
+					return {"RUNNING_MODAL"}
+
+				self._dismiss_at = None
+
+			self._hand.move(pixel, steady=event.shift)
+			self._region.tag_redraw()
 			return {"RUNNING_MODAL"}
 
 		if event.type == "LEFTMOUSE" and event.value == "RELEASE":
 			self._end()
+
+			if self._dismiss_at is not None:
+				return {"CANCELLED"}
+
 			self._add(context)
 			return {"FINISHED"}
 
@@ -112,7 +126,7 @@ class SNAGTAG_OT_draw(ViewportOperator, bpy.types.Operator):
 		return (event.mouse_x - self._region.x, event.mouse_y - self._region.y)
 
 	def _draw_line(self) -> None:
-		if bpy.context.region != self._region:
+		if bpy.context.region != self._region or self._dismiss_at is not None:
 			return
 
 		line = [Vector((x, y, 0.0)) for x, y in self._hand.points]
@@ -181,7 +195,7 @@ class SNAGTAG_OT_erase(ViewportOperator, bpy.types.Operator):
 
 	def _draw_brush(self) -> None:
 		if bpy.context.region == self._region:
-			self._brush.paint(self._cursor, self.radius, (self._region.width, self._region.height))
+			self._brush.paint(self._cursor, self.radius)
 
 
 class SNAGTAG_OT_undo_stroke(bpy.types.Operator):
@@ -216,6 +230,7 @@ class SNAGTAG_OT_finish(ViewportOperator, bpy.types.Operator):
 	def execute(self, context: bpy.types.Context) -> Result:
 		snag = PendingSnag.keep()
 		self.hint(context, None)
+		SnagOverlay.redraw()
 
 		if snag is None:
 			return {"CANCELLED"}

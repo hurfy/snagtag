@@ -38,9 +38,10 @@ snagtag.update(snag, status=None, message=None, move_to=None)
 Statuses. You set:
 	wip       you take the snag into work
 	question  you need the user's answer before you go on
-	waiting   done, or no longer applies: the user checks it
-The user sets open (made, or returned after a check) and closed (accepted), and makes or deletes snags.
-The usual path: open -> wip -> waiting -> closed, with wip -> question -> wip and waiting -> open.
+	waiting   awaiting a check
+	closed    you finished the work and archive the snag, optionally with a final message
+Only the user makes or deletes snags. A new message on a closed snag automatically reopens it.
+The usual path is open -> wip -> closed. Use question when you need more information.
 """
 
 
@@ -120,7 +121,7 @@ class AgentApi:
 		snag : str or int
 			``"S3"`` or ``3``.
 		status : str, optional
-			``wip``, ``question`` or ``waiting``; only the user sets open and closed.
+			``wip``, ``question``, ``waiting`` or ``closed``. A reply to a closed snag reopens it.
 		message : str, optional
 			The answer for the thread.
 		move_to : str or (x, y, z), optional
@@ -130,7 +131,9 @@ class AgentApi:
 		found = self._store.load(SnagNumber.parse(snag))
 		before = found.status
 		new_status = Status.parse(status) if status is not None else None
-		found.check(Author.AGENT, new_status)
+		if found.status is Status.CLOSED and move_to is not None:
+			raise SnagError(f"{found.name} is closed: reopen it with a message before moving it")
+		found.check(Author.AGENT, new_status, message or "")
 		moved = None
 
 		if move_to is not None:

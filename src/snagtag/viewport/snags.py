@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from typing import Any
 
-import blf
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Vector
@@ -13,6 +12,7 @@ from ..storage import SnagStore
 from .cover import CoverMemory
 from .placement import SnagPlacement
 from .reader import ViewpointReader
+from .text import TextWrap
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,7 @@ class LabelBox:
 	y: float
 	width: float
 	height: float
+	text: str = ""
 
 	def holds(self, pixel: Vector) -> bool:
 		"""Tell whether ``pixel`` falls on the label."""
@@ -40,9 +41,8 @@ class ViewportSnags:
 	"""
 
 	BADGE_RADIUS = 13.0
-	LABEL_SIZE = 14
+	LABEL_SIZE = 13
 	_LABEL_GAP = 8.0
-	_FONT = 0
 
 	def __init__(self, context: bpy.types.Context) -> None:
 		self._region = context.region
@@ -56,6 +56,8 @@ class ViewportSnags:
 		preferences = context.preferences
 		self.scale = preferences.system.ui_scale if preferences else 1.0
 		self._viewpoint: Viewpoint | None = None
+		self._sight: SnagSight | None = None
+		self._centres: dict[int, Vector | None] = {}
 
 	@property
 	def ready(self) -> bool:
@@ -88,7 +90,9 @@ class ViewportSnags:
 	def sight(self) -> SnagSight:
 		"""Return how this viewport shows a snag now."""
 
-		return SnagSight(self.viewpoint())
+		if self._sight is None:
+			self._sight = SnagSight(self.viewpoint())
+		return self._sight
 
 	def badge(self, snag: Snag) -> bool:
 		"""Tell whether the snag shows as a badge: the sight says so and the scene does not hide its drawing.
@@ -96,7 +100,17 @@ class ViewportSnags:
 		With X-ray every badge shows, as every surface lets the sight through.
 		"""
 
-		return self.sight().badge(snag) and not self._covered(snag)
+		if not self.sight().badge(snag):
+			return False
+		centre = self.centre(snag)
+		radius = self.BADGE_RADIUS * self.scale
+		if (
+			centre is None
+			or not -radius <= centre.x <= self.region.width + radius
+			or not -radius <= centre.y <= self.region.height + radius
+		):
+			return False
+		return not self._covered(snag)
 
 	def badges(self) -> list[tuple[Snag, Vector]]:
 		"""Return the snags shown as badges, each with the pixel at the middle of its badge."""
@@ -107,9 +121,22 @@ class ViewportSnags:
 	def badge_at(self, pixel: Vector) -> Snag | None:
 		"""Return the snag whose badge is under ``pixel``: the nearest one where badges overlap, None off them."""
 
-		radius = self.BADGE_RADIUS * self.scale
-		near = [((centre - pixel).length, snag) for snag, centre in self.badges() if (centre - pixel).length < radius]
-		return min(near, key=lambda pair: pair[0])[1] if near else None
+		best = (self.BADGE_RADIUS * self.scale) ** 2
+		nearest = None
+
+		for snag in self.snags():
+			centre = self.centre(snag)
+
+			if centre is None:
+				continue
+
+			# Only test occlusion when this badge could take the click.
+			distance = (centre - pixel).length_squared
+
+			if distance < best and self.badge(snag):
+				best, nearest = distance, snag
+
+		return nearest
 
 	def snags(self) -> list[Snag]:
 		"""Return the snags of the viewport's scene."""
@@ -120,25 +147,32 @@ class ViewportSnags:
 	def centre(self, snag: Snag) -> Vector | None:
 		"""Return the pixel at the middle of the snag's strokes, None when it is behind the eye."""
 
-		centre = SnagPlacement(snag).centre()
-		return None if centre is None else location_3d_to_region_2d(self.region, self._view, centre)
+		if snag.number not in self._centres:
+			centre = SnagPlacement(snag).centre()
+			self._centres[snag.number] = (
+				None if centre is None else location_3d_to_region_2d(self.region, self._view, centre)
+			)
+		return self._centres[snag.number]
 
 	def label(self, snag: Snag, view: int = 0) -> LabelBox | None:
-		"""Return where the label of the snag goes: beside the upper right corner of the strokes of its ``view``."""
+		"""Fit the label on screen with padding shared by the rendered chip and its hit box."""
 
-		points = [point for line, _ in SnagPlacement(snag).strokes(view) for point in line]
-		pixels = [location_3d_to_region_2d(self.region, self._view, point) for point in points]
-		seen = [pixel for pixel in pixels if pixel is not None]
-
-		if not seen:
+		corner = SnagPlacement(snag).corner(self.viewpoint(), view)
+		if corner is None:
 			return None
-
-		self.font()
-		width, height = blf.dimensions(self._FONT, snag.headline)
-		gap = self._LABEL_GAP * self.scale
-		x = max(pixel.x for pixel in seen) + gap
-		y = max(pixel.y for pixel in seen) + gap
-		return LabelBox(x, y, width, height)
+		s = self.scale
+		room = min(320 * s, self.region.width - 44 * s)
+		if room <= 0:
+			return None
+		text = TextWrap.fit(snag.headline, self.LABEL_SIZE * s, room)
+		width, height = TextWrap.width(text, self.LABEL_SIZE * s) + 31 * s, 26 * s
+		gap = self._LABEL_GAP * s
+		x, y = corner
+		if x < -gap or y < -gap:
+			return None
+		x = min(x + gap, self.region.width - width - 5 * s)
+		y = min(y + gap, self.region.height - height - 5 * s)
+		return LabelBox(x, y, width, height, text)
 
 	def _covered(self, snag: Snag) -> bool:
 		depsgraph = self._view_layer.depsgraph if self._view_layer else None
@@ -156,9 +190,3 @@ class ViewportSnags:
 			return bool(shading.show_xray_wireframe)
 
 		return shading.type == "SOLID" and bool(shading.show_xray)
-
-	def font(self) -> int:
-		"""Set the label font size at the interface scale and return the font id."""
-
-		blf.size(self._FONT, self.LABEL_SIZE * self.scale)
-		return self._FONT

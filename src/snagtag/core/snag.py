@@ -136,7 +136,7 @@ class Snag:
 
 	_SETTERS: ClassVar[dict[Status, Author]] = {
 		Status.OPEN: Author.USER,
-		Status.CLOSED: Author.USER,
+		Status.CLOSED: Author.AGENT,
 		Status.WIP: Author.AGENT,
 		Status.QUESTION: Author.AGENT,
 		Status.WAITING: Author.AGENT,
@@ -208,10 +208,16 @@ class Snag:
 			When the author may not set this status or touch this snag, or nothing would change.
 		"""
 
+		if not message.strip():
+			message = ""
 		if status is None and not message:
 			raise SnagError("Nothing to change: pass status, message or both")
 
-		self.check(author, status)
+		self.check(author, status, message)
+
+		# A reply and its automatic transition are a single entry and a single undo step.
+		if self.status is Status.CLOSED and message:
+			status = Status.OPEN
 
 		if status == self.status:
 			status = None
@@ -224,7 +230,7 @@ class Snag:
 
 		self.thread.append(Entry(author, time, message, status))
 
-	def check(self, author: Author, status: Status | None = None) -> None:
+	def check(self, author: Author, status: Status | None = None, message: str = "") -> None:
 		"""Refuse when ``author`` may not touch this snag or set ``status``.
 
 		Raises
@@ -233,8 +239,10 @@ class Snag:
 			Saying who may do it instead.
 		"""
 
-		if author is Author.AGENT and self.status is Status.CLOSED:
-			raise SnagError(f"{self.name} is closed: only the user closes or reopens a snag")
+		if self.status is Status.CLOSED and not message.strip():
+			if status is Status.CLOSED and author is Author.AGENT:
+				return
+			raise SnagError(f"{self.name} is closed: send a message to reopen it")
 
 		if status is None or self._SETTERS[status] is author:
 			return

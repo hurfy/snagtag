@@ -223,7 +223,7 @@ class SNAGTAG_GGT_labels(bpy.types.GizmoGroup):
 
 	def draw_prepare(self, context: bpy.types.Context) -> None:
 		viewport = ViewportSnags(context)
-		targets = self._targets(viewport) if viewport.ready else []
+		targets = self._targets(viewport) if viewport.ready and viewport.snags() else []
 		# fake-bpy-module 5.1 does not type the gizmo collection's new method
 		gizmos: Any = self.gizmos
 
@@ -239,7 +239,9 @@ class SNAGTAG_GGT_labels(bpy.types.GizmoGroup):
 	@staticmethod
 	def _targets(viewport: ViewportSnags) -> list[tuple[Snag, LabelBox]]:
 		sight = viewport.sight()
-		boxes = [(snag, viewport.label(snag)) for snag in viewport.snags() if sight.drawing(snag)]
+		boxes = [
+			(snag, viewport.label(snag, view)) for snag in viewport.snags() if (view := sight.view(snag)) is not None
+		]
 		return [(snag, box) for snag, box in boxes if box is not None]
 
 	@staticmethod

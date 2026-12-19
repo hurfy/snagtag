@@ -13,6 +13,7 @@ from .jump import LocalViewSwitch, SNAGTAG_OT_jump, ViewMover, ViewportJump
 from .overlay import SnagOverlay
 from .reader import ViewpointReader
 from .snags import ViewportSnags
+from .ui import Canvas
 
 __all__ = [
 	"SNAGTAG_GGT_badges",
@@ -73,6 +74,7 @@ def unregister() -> None:
 	"""Undo ``register``."""
 
 	SnagOverlay.unregister()
+	Canvas.release()
 	CoverMemory.unregister()
 	bpy.types.VIEW3D_PT_overlay_guides.remove(_overlay_toggle)
 

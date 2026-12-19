@@ -20,6 +20,7 @@ class SnagStore:
 	"""
 
 	_shown: ClassVar[dict[int, list[Snag]]] = {}
+	_read: ClassVar[dict[int, Snag]] = {}
 
 	def scene(self, name: str | None = None) -> bpy.types.Scene:
 		"""Return the scene called ``name``, the current one for None.
@@ -146,20 +147,30 @@ class SnagStore:
 		return sorted((self._snag(scene, data) for data in self._data(scene).snags), key=lambda snag: snag.number)
 
 	def shown(self, scene: bpy.types.Scene) -> list[Snag]:
-		"""Return the snags of ``scene`` as ``snags`` does, read again only after ``forget``; do not change them."""
+		"""Read only active snags for the viewport. An archived drawing needs no projection or hit tests."""
 
 		key = scene.as_pointer()
 
 		if key not in self._shown:
-			self._shown[key] = self.snags(scene)
+			active = (data for data in self._data(scene).snags if data.status != Status.CLOSED.value)
+			self._shown[key] = sorted((self._snag(scene, data) for data in active), key=lambda snag: snag.number)
 
 		return self._shown[key]
+
+	def preview(self, number: int) -> Snag:
+		"""Return a read-only snapshot for an open chat. Writers always use a fresh copy from load."""
+
+		if number not in self._read:
+			self._read[number] = self.load(number)
+
+		return self._read[number]
 
 	@classmethod
 	def forget(cls) -> None:
 		"""Drop what ``shown`` read: a snag, an object or the file changed."""
 
 		cls._shown.clear()
+		cls._read.clear()
 
 	def all(self) -> list[Snag]:
 		"""Return the snags of every scene in number order."""
@@ -184,6 +195,7 @@ class SnagStore:
 
 		self.forget()
 		scene, data = self._find(snag.number)
+		previous = Status(data.status)
 		data.status = snag.status.value
 		self._remember(scene, data.anchor)
 
@@ -199,6 +211,10 @@ class SnagStore:
 
 		for entry in snag.thread[len(data.thread) :]:
 			self._write_entry(data.thread.add(), entry)
+
+		panel = getattr(scene, "snagtag_panel", None)
+		if panel is not None and previous is not snag.status:
+			panel.status_changed(self._data(scene).snags, snag.number, previous)
 
 	@staticmethod
 	def _write_entry(item: Any, entry: Entry) -> None:
@@ -296,8 +312,20 @@ class SnagStore:
 		# fake-bpy-module 5.1 does not type BlendDataObjects as a collection
 		objects: Any = bpy.data.objects
 
+		# Looking up each name in BlendDataObjects scans the file repeatedly. An isolated
+		# object only needs its reference and fallback name, never an anchor matrix.
+		if len(viewpoint.local_view) > 16:
+			objects = {obj.name: obj for obj in objects}
+
 		for name in viewpoint.local_view:
-			cls._link(data.local_view.add(), objects[name])
+			obj = objects.get(name)
+
+			if obj is None:
+				continue
+
+			ref = data.local_view.add()
+			ref.object = obj
+			ref.name = name
 
 	@staticmethod
 	def _scenes() -> list[bpy.types.Scene]:
@@ -311,30 +339,36 @@ class SnagStore:
 		return data
 
 	@staticmethod
-	def _snag(scene: bpy.types.Scene, data: SnagData) -> Snag:
+	def entries(data: SnagData, latest: int | None = None) -> list[Entry]:
+		"""Read just the requested thread entries. The old title precedes all stored messages."""
+
+		start = max(0, len(data.thread) - latest) if latest is not None else 0
 		thread = [
 			Entry(Author(item.author), item.time, item.text, Status(item.status) if item.status else None)
-			for item in data.thread
+			for item in (data.thread[start:] if start else data.thread)
 		]
 
-		if data.title:
+		if data.title and (latest is None or latest > len(data.thread)):
 			thread.insert(0, Entry(Author.USER, thread[0].time if thread else Entry.now(), data.title))
+		return thread
 
+	@staticmethod
+	def _snag(scene: bpy.types.Scene, data: SnagData) -> Snag:
 		return Snag(
 			number=data.number,
 			scene=scene.name,
 			objects=[SnagStore._name(ref) for ref in data.objects],
 			status=Status(data.status),
-			thread=thread,
+			thread=SnagStore.entries(data),
 			views=SnagStore._views(data),
 			strokes=[SnagStore._stroke(stroke) for stroke in data.strokes],
 			anchor=SnagStore._name(data.anchor) if data.anchor.name else None,
-			orphan=SnagStore._orphan(scene, data.anchor),
+			orphan=SnagStore.orphan(scene, data.anchor),
 			anchor_matrix=SnagStore._anchor_matrix(data.anchor),
 		)
 
 	@staticmethod
-	def _orphan(scene: bpy.types.Scene, ref: SnagObjectData) -> bool:
+	def orphan(scene: bpy.types.Scene, ref: SnagObjectData) -> bool:
 		return bool(ref.name) and (ref.object is None or not SnagStore._in_scene(scene, ref.object))
 
 	@staticmethod
@@ -370,7 +404,8 @@ class SnagStore:
 			view_matrix=tuple(data.view_matrix),
 			window_matrix=tuple(data.window_matrix),
 			size=(width, height),
-			local_view=tuple(SnagStore._name(ref) for ref in data.local_view),
+			# Deleted members cannot be restored by a jump and would prevent a match.
+			local_view=tuple(obj.name for ref in data.local_view if (obj := ref.object) is not None),
 		)
 
 	@staticmethod

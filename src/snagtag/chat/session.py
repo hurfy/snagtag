@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar
 
-from ..core import Author, ChatDraft, Entry, Snag, SnagError, Status
+from ..core import Author, ChatDraft, Entry, Snag, SnagError
 from ..storage import SnagStore
 
 
@@ -48,8 +48,6 @@ class ChatSession:
 		The snag's number.
 	"""
 
-	REASON = "Write what is still wrong first"
-
 	# Drafts outlive the chat: closing it and opening it again finds the message where it was left
 	_drafts: ClassVar[dict[int, ChatDraft]] = {}
 
@@ -74,7 +72,7 @@ class ChatSession:
 	def snag(self) -> Snag:
 		"""The snag as it is stored now."""
 
-		return SnagStore().load(self.number)
+		return SnagStore().preview(self.number)
 
 	def press(self, press: KeyPress, clipboard: str = "") -> ChatKey:
 		"""Apply a key press to the draft; ``clipboard`` is what Ctrl+V pastes."""
@@ -124,24 +122,10 @@ class ChatSession:
 		if not self.draft.text.strip():
 			return False
 
-		return self.answer(None)
-
-	def answer(self, status: Status | None) -> bool:
-		"""Give the snag ``status``, None to keep it, with the draft as the message; tell whether it changed.
-
-		A waiting snag goes back to open only with a word on what is still wrong: without one the notice asks for it.
-		"""
-
 		store, message = SnagStore(), self.draft.text.strip()
-
 		try:
 			snag = store.load(self.number)
-
-			if status is Status.OPEN and snag.status is Status.WAITING and not message:
-				self.notice = self.REASON
-				return False
-
-			snag.change(Author.USER, Entry.now(), status, message)
+			snag.change(Author.USER, Entry.now(), message=message)
 		except SnagError as error:
 			self.notice = str(error)
 			return False

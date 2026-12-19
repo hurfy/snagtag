@@ -9,28 +9,30 @@ Snagtag knows nothing about any particular project: it works in any scene.
 
 ## Who does what
 
-- Only the user makes, closes and deletes snags. The agent does not make snags: workers fix, the inspector marks.
-- The agent takes a snag into work, answers in its thread, asks questions, moves a snag whose object changed and
-  hands a snag back for the check.
+- Only the user makes and deletes snags.
+- The agent takes a snag into work, answers in its thread, asks questions, moves a snag whose object changed
+  and closes the snag when the work is done.
 - The user tells the agent in the chat when there are snags to look at; Blender does not notify the agent.
 
 ## Status
 
 ```
-open -> wip -> waiting -> closed
-          \-> question -> wip
-waiting -> open (the user returns it, with a message)
+open -> wip -> closed
+          |-> question -> wip
+          |-> waiting -> closed
+closed -> open (new message)
 ```
 
 | Status | Set by | Meaning |
 |---|---|---|
-| `open` | user | made, or returned after a check |
+| `open` | user or automatic | new snag or first reply after closure |
 | `wip` | agent | the agent works on it |
 | `question` | agent | the agent needs an answer from the user |
 | `waiting` | agent | done, or no longer applies; waits for the user's check |
-| `closed` | user | accepted; hidden from the scene, kept in the archive |
+| `closed` | agent | finished and archived, hidden from the scene |
 
-Every status change is a thread entry.
+Every status change is a thread entry. A nonempty reply from either participant to a closed snag sets it to
+`open` in the same entry. Reading a thread or entering a blank reply leaves it closed.
 
 ## Drawing a snag
 
@@ -38,13 +40,15 @@ Every status change is a thread entry.
 - The user draws from the current view: dots, arrows, circles, anything. All strokes until Enter or Escape make one
   snag.
 - A snag can hold several views. Turning the view and drawing again adds the new view to the same snag; a view left
-  without strokes by erasing or undo is dropped. Erasing touches only the strokes of the current view.
+  without strokes by erasing or undo is dropped. Only strokes in the current view appear while drawing.
+  Erasing touches only those strokes.
 - Enter keeps the snag and opens its chat: the first message says what is wrong. Escape drops the whole snag.
   Switching to another tool keeps the snag.
 - Strokes, dots and badges are drawn smooth, with soft edges, at any thickness.
 - Each stroke lies flat, facing the view, at the depth of the nearest surface it touches: a ring around a post
-  stays at the post, a dot lies on its surface. A stroke over no surface lies at the depth of the 3D cursor. Hidden
-  objects and objects shown as wire or bounds let strokes through. The snag remembers the objects its strokes cover.
+  stays at the post, a dot lies on its surface. A stroke over no surface uses the depth of the 3D cursor or the
+  view centre if the cursor is behind the near clip plane. Hidden objects and objects shown as wire or bounds
+  let strokes through. The snag remembers the objects its strokes cover.
 - The tool header has the stroke thickness and stroke smoothing; there is no colour picker and no placement mode.
 - Snags belong to the scene they were drawn in.
 - A view drawn in Local View (`/`) keeps the isolated objects as part of its viewpoint.
@@ -62,7 +66,8 @@ Every status change is a thread entry.
   the click instead of the tool. Holding Shift or Ctrl lets the click through to the tool.
 - Hovering a badge shows a card beside it: the number, the status and the thread, read-only.
 - Left click on a badge moves the view smoothly to the snag's first view. A snag drawn in Local View enters Local View
-  with its isolated objects; a snag drawn outside leaves Local View.
+  with its isolated objects. Objects keep their hidden state and selection. A snag drawn outside leaves Local View.
+  The sidebar selects the same snag when the current filter includes it.
 - Right click on a badge, or a double click on a label, opens the snag's chat.
 - In Local View only the snags whose objects are visible show their badges.
 - A badge hides while the model covers its whole drawing, so a crowded model shows only the snags in sight. X-ray
@@ -74,30 +79,32 @@ Every status change is a thread entry.
 A snag has no title and no separate comments: everything is said in its chat, and the first message is what the
 snag is about.
 
-- The chat is a rounded window in the viewport corner, beside the sidebar, in Blender's dark greys: a top bar with
-  `Snag #N`, a pill tinted with the status colour and the buttons; the thread below it; a bottom bar with the
-  message field and a Send button. The user's messages sit on the right in Blender's selection blue, the agent's on
-  the left in grey; a status change shows as a caption with its author and time. A long thread scrolls with the
-  wheel. A button shows what it does in a tip over it.
+- The chat sits in the lower right of the viewport. It uses the space below the Snagtag sidebar when there
+  is room and moves beside the sidebar on short viewports or other tabs. The header shows the number,
+  a coloured status label, view controls when needed and a dismiss button.
+- User messages are blue on the right, agent messages grey on the left. A status change without a message
+  appears as a short caption. The wheel scrolls the thread. The blue **Send** button stays visible even
+  when the field is empty. A blank draft sends nothing.
+- Clicking the message field moves the caret. Up and Down follow the wrapped lines.
 - Enter sends, Shift+Enter starts a new line, Ctrl+V pastes, Ctrl+Backspace erases a word. An unsent message is
   kept per snag until the chat opens again.
-- Buttons on the window: Close or Return to Open by the status, Delete, the previous and next view of a snag drawn
-  from several sides, dismiss, and Send (dimmed while the field is empty). Return to Open sends the typed message with it and refuses without one.
-- Esc or a click outside closes the chat; the click goes on to the viewport. Opening another file closes it too.
+- A closed snag has the same message field. Sending a reply reopens it and returns the selection to Active.
+- Esc or a left or right click outside dismisses the chat. With the Snag brush active, a click that dismisses
+  the chat leaves no dot. A drag can start the next stroke immediately. Middle-mouse orbit and pan keep it open,
+  even when navigation starts immediately after Enter. Opening another file closes the chat.
 
-## Scene panel
+## Sidebar and Scene panel
 
-A Snagtag panel in the Scene tab of the Properties editor:
+The Snagtag tab of the 3D View sidebar has the drawing tool and visibility switch. During a drawing, Finish,
+Undo Stroke and Discard take their place. The sidebar shares the list, filter and selection with Scene Properties.
+Open Chat launches the floating chat in that viewport.
 
-- the list of the scene's snags, a row a number and the first line of the first message, with a status filter (closed ones only in the archive
-  filter);
-- clicking a row moves the viewport to the snag;
-- the right-click menu of a row offers the snag's answers: close, return to `open`, delete; the Delete key over the
-  list deletes the chosen snag;
-- the selected snag's thread as a chat and a message field: Enter sends;
-- buttons to close, return to `open` and delete.
+Both lists search by number and message text within the selected status filter. The Scene panel initially shows
+the latest four thread entries. Expand earlier entries to read the whole thread.
 
-Deleting never asks first, from the panel, the list or the chat: Ctrl+Z brings the snag back.
+Click a row to go to the snag. The sidebar opens its floating chat. Scene Properties also supports inline replies.
+Closed snags appear under Archive. Delete is the only manual management action, available from the trash button and
+row context menu. The Delete key works over the list in Scene Properties. Ctrl+Z restores a deleted snag.
 
 The filter, the list, the field and the buttons are drawn larger than Blender's default rows.
 
@@ -131,7 +138,7 @@ default with a detailed option, readable ids, errors that say what to do.
 | `update(snag, status=None, message=None, move_to=None)` | changes the status, adds a thread message and moves the anchor in one call |
 | `help()` | prints a short reference of the API |
 
-Errors are plain sentences, for example `S12 is closed: only the user closes or reopens a snag`.
+The agent can close a snag with `snagtag.update(12, status="closed", message="Fixed")`.
 
 A `reviewing-snags` skill (`SKILL.md`, written to Anthropic's skill guidance) teaches Claude Code the workflow:
 find the open snags, look at each shot, take it into work, fix, answer, hand back.

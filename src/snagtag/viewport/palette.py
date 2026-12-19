@@ -19,6 +19,12 @@ class StatusPalette:
 	}
 
 	@classmethod
+	def label(cls, status: Status) -> str:
+		"""Short status name used in the panel, card and chat."""
+
+		return status.name if status is Status.WIP else status.value.capitalize()
+
+	@classmethod
 	def colour(cls, status: Status) -> Colour:
 		"""Return the RGBA colour of ``status``, display values from 0 to 1."""
 

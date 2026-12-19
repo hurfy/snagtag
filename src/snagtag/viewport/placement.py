@@ -1,71 +1,114 @@
-"""Where a snag's drawing is in the scene now: the strokes follow the anchor wherever it went."""
+"""World-space strokes and projected label positions shared by draw and hit-test passes."""
 
+from dataclasses import dataclass, field
 from typing import ClassVar
+from weakref import ReferenceType, ref
 
 from mathutils import Matrix, Vector
 
-from ..core import Snag
+from ..core import Snag, Viewpoint
+from ..core.view import Vector2
 from .geometry import ViewGeometry
+from .painter import StrokePainter
+
+type Lines = list[tuple[list[Vector], float]]
+
+
+@dataclass
+class _World:
+	"""Derived data for a read-only snag snapshot. Never retain the snapshot here."""
+
+	matrix: Matrix
+	painter: StrokePainter = field(default_factory=StrokePainter)
+	lines: dict[int | None, Lines] = field(default_factory=dict)
+	centre: Vector | None = None
+	corner: tuple[Viewpoint, int, Vector2 | None] | None = None
 
 
 class SnagPlacement:
-	"""The world positions of a snag's strokes.
+	"""Place local strokes using the anchor transform from the current store snapshot.
 
-	Parameters
-	----------
-	snag : Snag
-		Its strokes are in the local coordinates of its anchor, or in world coordinates without one;
-		its anchor matrix says where the anchor is.
-
-	The viewport asks at every redraw for the same snags, which the store keeps until they change: their world
-	strokes are kept as long as the snag object is the same one.
+	The store replaces a snapshot when its data or transform changes. A weak reference retires
+	the derived geometry at the same time, including on file change and undo.
 	"""
 
-	_KEPT = 512
-	_kept: ClassVar[dict[tuple[int, int | None], tuple[Snag, list[tuple[list[Vector], float]]]]] = {}
+	_kept: ClassVar[dict[int, tuple[ReferenceType[Snag], _World]]] = {}
 
 	def __init__(self, snag: Snag) -> None:
-		matrix = snag.anchor_matrix
-		self._to_world = ViewGeometry.matrix(matrix) if matrix is not None else Matrix.Identity(4)
 		self._snag = snag
-
-	def strokes(self, view: int | None = None) -> list[tuple[list[Vector], float]]:
-		"""Return each stroke as world points and its width in pixels: those of the snag's view ``view``, or all."""
-
-		key = (id(self._snag), view)
+		key = id(snag)
 		kept = self._kept.get(key)
+		if kept is None:
+			matrix = snag.anchor_matrix
+			world = _World(ViewGeometry.matrix(matrix) if matrix is not None else Matrix.Identity(4))
 
-		if kept is not None and kept[0] is self._snag:
-			return kept[1]
+			def release(_ref: ReferenceType[Snag]) -> None:
+				SnagPlacement._kept.pop(key, None)
 
-		strokes = self._snag.strokes if view is None else self._snag.strokes_of(view)
-		world = [([self._to_world @ Vector(point) for point in stroke.points], stroke.thickness) for stroke in strokes]
+			kept = self._kept[key] = (ref(snag, release), world)
 
-		if len(self._kept) >= self._KEPT:
-			self._kept.clear()
+		self._world = kept[1]
 
-		# The snag stays in the entry, so its id is not given to another object while the entry lives
-		self._kept[key] = (self._snag, world)
-		return world
+	@property
+	def painter(self) -> StrokePainter:
+		"""GPU batches live only as long as this geometry and its projection."""
+
+		return self._world.painter
+
+	def strokes(self, view: int | None = None) -> Lines:
+		"""World points and pixel width of each stroke in this view, or all views."""
+
+		lines = self._world.lines
+		if view not in lines:
+			strokes = self._snag.strokes if view is None else self._snag.strokes_of(view)
+			matrix = self._world.matrix
+			lines[view] = [
+				([matrix @ Vector(point) for point in stroke.points], stroke.thickness) for stroke in strokes
+			]
+		return lines[view]
 
 	def samples(self, count: int) -> list[Vector]:
-		"""Return up to ``count`` points spread evenly along the drawing of the first view, its ends among them."""
+		"""Sample the first view without flattening every stroke on every orbit step."""
 
-		points = [point for stroke in self._snag.strokes_of(0) for point in stroke.points]
-		count = min(count, len(points))
+		lines = self.strokes(0)
+		total = sum(len(points) for points, _ in lines)
+		count = min(count, total)
+		if count <= 0:
+			return []
 
-		if count < 2:
-			return [self._to_world @ Vector(point) for point in points[:count]]
-
-		step = (len(points) - 1) / (count - 1)
-		return [self._to_world @ Vector(points[round(index * step)]) for index in range(count)]
+		step = (total - 1) / max(1, count - 1)
+		samples: list[Vector] = []
+		start = 0
+		for points, _ in lines:
+			while len(samples) < count and (i := round(len(samples) * step) - start) < len(points):
+				samples.append(points[i])
+			if len(samples) == count:
+				break
+			start += len(points)
+		return samples
 
 	def centre(self) -> Vector | None:
-		"""Return the middle of the stroke points of the first view, where the badge goes; None without strokes."""
+		"""The mean position of the first view's stroke points, used for the badge."""
 
-		points = [point for line, _ in self.strokes(0) for point in line]
+		if self._world.centre is None:
+			lines = self.strokes(0)
+			count = sum(len(points) for points, _ in lines)
+			if count:
+				self._world.centre = sum((point for points, _ in lines for point in points), Vector()) / count
+		return self._world.centre
 
-		if not points:
-			return None
+	def corner(self, viewpoint: Viewpoint, view: int) -> Vector2 | None:
+		"""Upper-right pixel of the projected drawing. The gizmo and label must use the same corner."""
 
-		return sum(points, Vector()) / len(points)
+		known = self._world.corner
+		if known is not None and known[0] == viewpoint and known[1] == view:
+			return known[2]
+		geometry = ViewGeometry(viewpoint)
+		corner = None
+		for points, _ in self.strokes(view):
+			for point in points:
+				pixel = geometry.pixel(point)
+				if pixel is not None:
+					corner = pixel if corner is None else (max(corner[0], pixel[0]), max(corner[1], pixel[1]))
+		self._world.corner = (viewpoint, view, corner)
+		return corner
