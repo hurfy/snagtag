@@ -24,6 +24,7 @@ class SnagSheet:
 
 	def draw(self, layout: bpy.types.UILayout, panel: Any, item: Any, *, sidebar: bool = False) -> None:
 		snag = SnagRow(item)
+
 		if sidebar:
 			actions = layout.row()
 			actions.scale_y = self._BIG
@@ -36,11 +37,13 @@ class SnagSheet:
 			header.label(text=f"#{snag.number}   ·   {StatusPalette.label(snag.status)}", icon=snag.icon)
 			header.operator("snagtag.delete", text="", icon="TRASH", emboss=False).snag = snag.number
 			self._conversation(layout, panel, item)
+
 		if snag.orphan:
 			layout.label(text=f"Missing object · {item.anchor.name}", icon=snag.orphan_icon)
 
 	def _conversation(self, layout: bpy.types.UILayout, panel: Any, item: Any) -> None:
 		count = len(item.thread) + bool(item.title)
+
 		if count > self._RECENT:
 			earlier = count - self._RECENT
 			label = (
@@ -49,9 +52,11 @@ class SnagSheet:
 				else f"Show {earlier} earlier " + ("entry" if earlier == 1 else "entries")
 			)
 			layout.prop(panel, "history", text=label, icon="TRIA_DOWN" if panel.history else "TRIA_RIGHT", emboss=False)
+
 		if count:
 			today = date.today().isoformat()
 			thread = layout.column()
+
 			for entry in SnagStore.entries(item, None if panel.history else self._RECENT):
 				self._entry(thread, entry, today)
 
@@ -61,6 +66,7 @@ class SnagSheet:
 
 	def _entry(self, column: bpy.types.UILayout, entry: Entry, today: str) -> None:
 		meta = entry.caption(today)
+
 		if not entry.text.strip():
 			line = column.row()
 			line.alignment = "CENTER"
@@ -70,12 +76,16 @@ class SnagSheet:
 
 		mine = entry.author is Author.USER
 		split = column.split(factor=1 - self._share if mine else self._share)
+
 		if mine:
 			split.column()
+
 		bubble = split.column(align=True)
+
 		if not mine:
 			split.column()
 
 		box = bubble.box().column(align=True)
+
 		for _, text in TextWrap.lines(entry.text.strip(), 13, self._room):
 			box.label(text=text.rstrip(), translate=False)

@@ -29,18 +29,24 @@ class MeshBounds:
 		objects: list[bpy.types.Object] = []
 		boxes: list[list[tuple[float, float]]] = []
 		instances: Any = depsgraph.object_instances
+
 		for instance in instances:
 			obj = instance.object
+
 			if not instance.show_self or obj.type in {"EMPTY", "CAMERA", "LIGHT", "SPEAKER", "ARMATURE", "LATTICE"}:
 				continue
+
 			if instance.is_instance or obj.type != "MESH":
 				return None
+
 			if not obj.data.polygons:
 				continue
+
 			world = obj.matrix_world
 			corners = [world @ Vector(corner) for corner in obj.bound_box]
 			boxes.append([(min(axis), max(axis)) for axis in zip(*corners, strict=True)])
 			objects.append(obj.original)
+
 		return MeshBounds(objects, boxes) if objects else None
 
 	def candidates(self, origin: Vector, direction: Vector, distance: float) -> list[tuple[float, bpy.types.Object]]:

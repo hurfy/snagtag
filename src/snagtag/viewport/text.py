@@ -49,16 +49,20 @@ class TextWrap:
 		"""Count fitting characters. Probe short prefixes first, even for a very long pasted URL."""
 
 		low, high = 0, 1
+
 		while start + high <= len(text) and cls.width(text[start : start + high], size) <= room:
 			low, high = high, high * 2
 
 		high = min(high, len(text) - start + 1)
+
 		while high - low > 1:
 			middle = (low + high) // 2
+
 			if cls.width(text[start : start + middle], size) <= room:
 				low = middle
 			else:
 				high = middle
+
 		return low
 
 	@classmethod
@@ -69,8 +73,10 @@ class TextWrap:
 
 		for paragraph in text.split("\n"):
 			first = 0
+
 			for match in cls._WORDS.finditer(paragraph):
 				end = match.end()
+
 				# Keep the space between words on the preceding line, without charging it to the next word.
 				if cls.width(paragraph[first:end].rstrip(), size) <= room:
 					continue
@@ -78,14 +84,18 @@ class TextWrap:
 				if first < match.start():
 					lines.append((start + first, paragraph[first : match.start()]))
 					first = match.start()
+
 					if cls.width(paragraph[first:end].rstrip(), size) <= room:
 						continue
 
 				stop = first + len(paragraph[first:end].rstrip())
+
 				while first < stop:
 					cut = max(1, cls.prefix(paragraph, size, room, first))
+
 					if first + cut >= stop:
 						break
+
 					lines.append((start + first, paragraph[first : first + cut]))
 					first += cut
 

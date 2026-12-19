@@ -210,6 +210,7 @@ class Snag:
 
 		if not message.strip():
 			message = ""
+
 		if status is None and not message:
 			raise SnagError("Nothing to change: pass status, message or both")
 
@@ -242,6 +243,7 @@ class Snag:
 		if self.status is Status.CLOSED and not message.strip():
 			if status is Status.CLOSED and author is Author.AGENT:
 				return
+
 			raise SnagError(f"{self.name} is closed: send a message to reopen it")
 
 		if status is None or self._SETTERS[status] is author:

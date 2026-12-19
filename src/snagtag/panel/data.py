@@ -40,6 +40,7 @@ def _jump_to_row(panel: "SnagPanelData", context: bpy.types.Context) -> None:
 	snags: Any = scene.snagtag.snags if scene else []  # type: ignore[attr-defined]
 
 	panel["history"] = False
+
 	if 0 <= panel.active_index < len(snags) and SnagFilter(panel.filter, panel.query).shows(snags[panel.active_index]):
 		ViewportJump.schedule(context.window, snags[panel.active_index].number, context.area)
 
@@ -48,6 +49,7 @@ def _filter_changed(panel: "SnagPanelData", context: bpy.types.Context) -> None:
 	"""Move selection to a visible row without animating the view as the user types."""
 
 	scene: Any = context.scene
+
 	if scene is not None:
 		panel.select_visible(scene.snagtag.snags)
 
@@ -91,6 +93,7 @@ class SnagPanelData(bpy.types.PropertyGroup):
 
 		if not 0 <= self.active_index < len(snags) or snags[self.active_index].number != number:
 			return
+
 		if previous is Status.CLOSED and self.filter == SnagFilter.ARCHIVE:
 			self.filter = SnagFilter.ACTIVE
 		elif not SnagFilter(self.filter, self.query).shows(snags[self.active_index]):
@@ -104,4 +107,5 @@ class SnagPanelData(bpy.types.PropertyGroup):
 				if self.active_index != i and SnagFilter(self.filter, self.query).shows(item):
 					self["active_index"] = i
 					self["history"] = False
+
 				break

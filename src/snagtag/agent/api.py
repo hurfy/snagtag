@@ -131,8 +131,10 @@ class AgentApi:
 		found = self._store.load(SnagNumber.parse(snag))
 		before = found.status
 		new_status = Status.parse(status) if status is not None else None
+
 		if found.status is Status.CLOSED and move_to is not None:
 			raise SnagError(f"{found.name} is closed: reopen it with a message before moving it")
+
 		found.check(Author.AGENT, new_status, message or "")
 		moved = None
 

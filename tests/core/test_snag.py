@@ -65,8 +65,10 @@ def test_new_message_reopens_a_closed_snag_in_the_same_entry(author: Author) -> 
 def test_empty_reply_does_not_reopen() -> None:
 	snag = open_snag()
 	snag.change(Author.AGENT, NOON, status=Status.CLOSED)
+
 	with pytest.raises(SnagError):
 		snag.change(Author.USER, NOON, message="   ")
+
 	assert snag.status is Status.CLOSED
 	assert len(snag.thread) == 1
 

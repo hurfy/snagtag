@@ -99,8 +99,10 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		self._region = region
 		self._open[key] = self
 		scene: Any = context.scene
+
 		if scene is not None:
 			scene.snagtag_panel.follow(scene.snagtag.snags, self.snag)
+
 		SNAGTAG_GGT_badges.hush(region, self.snag)
 		region.tag_redraw()
 
@@ -126,13 +128,16 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 
 		if event.type in self._WHEEL:
 			window = self.window(context)
+
 			if not window.holds(pixel):
 				return {"PASS_THROUGH"}
 
 			step = self._WHEEL[event.type] * self._SCROLL * window.scale
 			self._session.scroll = max(0.0, min(window.content - window.thread, window.scroll + step))
+
 			if self._session.scroll != window.scroll:
 				region.tag_redraw()
+
 			return {"RUNNING_MODAL"}
 
 		if event.type in self._CLICKS:
@@ -156,6 +161,7 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		draft = session.draft
 		# The layout keeps the snapshot alive, so another snag cannot reuse its id.
 		key = (id(snag), size, right, max_height, scale, view, draft.text, draft.caret, session.notice, date.today())
+
 		if self._layout is None or self._key != key or session.scroll != self._layout.scroll:
 			self._layout = ChatWindow(
 				snag,
@@ -171,6 +177,7 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 			)
 			self._key = key
 			session.scroll = self._layout.scroll
+
 		self._layout.pointed = self._pointed
 		return self._layout
 
@@ -299,10 +306,12 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 
 		preferences = context.preferences
 		area = context.area
+
 		if area is None or preferences is None or not preferences.system.use_region_overlap:
 			return 0.0, None
 
 		sidebar = next((region for region in area.regions if region.type == "UI"), None)
+
 		if sidebar is None or sidebar.width <= 1 or sidebar.alignment != "RIGHT":
 			return 0.0, None
 
@@ -310,6 +319,7 @@ class SNAGTAG_OT_chat(bpy.types.Operator):
 		# both margins up front, so growing a draft or thread never shifts the chat sideways.
 		if getattr(sidebar, "active_panel_category", "") == "Snagtag" and not getattr(sidebar, "search_filter", ""):
 			space = sidebar.y + sidebar.height - self._region.y - (360 + 32) * scale
+
 			if space >= 260 * scale:
 				return 0.0, space
 

@@ -82,16 +82,21 @@ class SnagOverlay:
 
 		drawings = self._opacities(viewport, sight.drawing)
 		visible = self._opacities(viewport, viewport.badge)
+
 		if drawings or visible:
 			s = viewport.scale
 			before: Any = gpu.state.blend_get()
+
 			try:
 				if drawings:
 					ui = Canvas(s)
+
 					for snag, opacity in drawings:
 						box = viewport.label(snag, self._view(snag, sight.view(snag)))
+
 						if box is None:
 							continue
+
 						low = Vector((box.x, box.y))
 						high = low + Vector((box.width, box.height))
 						ui.box(low, high, 7 * s, StatusPalette.faded(Theme.INPUT, opacity * 0.94))
@@ -104,8 +109,10 @@ class SnagOverlay:
 
 				if visible:
 					badges = BadgePainter(ViewportSnags.BADGE_RADIUS, s)
+
 					for snag, opacity in visible:
 						centre = viewport.centre(snag)
+
 						if centre is not None:
 							badges.paint(centre, snag, opacity)
 			finally:

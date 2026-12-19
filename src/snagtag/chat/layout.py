@@ -77,9 +77,11 @@ class Thread:
 		messages = tuple(Thread._measure(entry, inner, scale, today) for entry in entries)
 		height = 0.0
 		bottoms: list[float] = []
+
 		for message in messages:
 			height += message.height + (10 * scale if bottoms else 0)
 			bottoms.append(height)
+
 		return Thread(messages, tuple(bottoms), height)
 
 	@staticmethod
@@ -92,9 +94,11 @@ class Thread:
 		width = max((TextWrap.width(line, size) for line in lines), default=0) + 24 * scale
 		height = (len(lines) * 19 + 18 if lines else 15) * scale
 		caption = ""
+
 		if not lines and entry.status:
 			when = entry.caption(today).rpartition(" · ")[2]
 			caption = TextWrap.fit(f"{StatusPalette.label(entry.status)}  ·  {when}", 11 * scale, inner)
+
 		return Message(lines, caption, entry.author is Author.USER, width, height)
 
 
@@ -150,8 +154,10 @@ class ChatLayout:
 		# Leave room for a readable slice of the thread even with a long multiline draft.
 		fixed = self._header + (13 + (43 if self.content else 0) + (22 if self._notice else 0)) * s
 		budget = min(size[1] - 2 * margin, max(size[1] * 0.6, fixed + 104 * s))
+
 		if max_height is not None:
 			budget = min(budget, max_height)
+
 		reserve = 48 if self.content else 0
 		self._shown = max(1, min(6, len(self._field_lines), int(((budget - fixed) / s - 18 - reserve) / self._LINE)))
 		field_height = max(46, self._shown * self._LINE + 18) * s
@@ -178,8 +184,10 @@ class ChatLayout:
 		width = self.inner - 30 * s - (58 * s if self._multi else 0)
 		badge = TextWrap.width(self._status, 11.5 * s) + 38 * s
 		counter = TextWrap.width(self._views, 11.5 * s) + 4 * s
+
 		if not self._multi or TextWrap.width(self._title, 16 * s) + badge + counter > width:
 			self._views = ""
+
 		self._view_width = counter if self._views else 3 * s if self._multi else 0
 		self._title = TextWrap.fit(self._title, 16 * s, width - badge - self._view_width)
 		self._status_x = self.left + TextWrap.width(self._title, 16 * s) + 10 * s
@@ -196,9 +204,11 @@ class ChatLayout:
 			button("dismiss", self.right - 8 * s),
 			ChatButton("send", send, Vector((self._send_width / 2, 16 * s)), ""),
 		]
+
 		if self._multi:
 			x = self.right - 43 * s
 			buttons.extend([button("previous", x - 24 * s - self._view_width), button("next", x)])
+
 		return buttons
 
 	def holds(self, pixel: Vector) -> bool:
@@ -207,6 +217,7 @@ class ChatLayout:
 	def button_at(self, pixel: Vector | None) -> ChatButton | None:
 		if pixel is None:
 			return None
+
 		return next((button for button in self.buttons if button.holds(pixel)), None)
 
 	def _caret_line(self) -> int:
@@ -220,11 +231,14 @@ class ChatLayout:
 		start, line = self._field_lines[row]
 		size = self._SIZE * self.scale
 		count = TextWrap.prefix(line, size, x)
+
 		if count < len(line) and x * 2 > TextWrap.width(line[:count], size) + TextWrap.width(line[: count + 1], size):
 			count += 1
+
 		# A soft wrap shares its last offset with the next line.
 		if row + 1 < len(self._field_lines) and start + count == self._field_lines[row + 1][0]:
 			count -= 1
+
 		return start + count
 
 	def caret_at(self, pixel: Vector) -> int | None:
@@ -236,6 +250,7 @@ class ChatLayout:
 			or self.button_at(pixel)
 		):
 			return None
+
 		row = round((self._field_y(0) - pixel.y) / (self._LINE * self.scale))
 		row = min(self._first + self._shown - 1, max(self._first, row))
 		return self._offset(row, pixel.x - self._field_low.x - 12 * self.scale)
@@ -244,8 +259,10 @@ class ChatLayout:
 		"""Preserve the caret's pixel column when moving up or down a wrapped line."""
 
 		row = self._caret_line()
+
 		if not 0 <= row + step < len(self._field_lines):
 			return self._draft.caret
+
 		start, line = self._field_lines[row]
 		width = TextWrap.width(line[: self._draft.caret - start], self._SIZE * self.scale)
 		return self._offset(row + step, width)

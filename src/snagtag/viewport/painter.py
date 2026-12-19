@@ -135,6 +135,7 @@ class StrokePainter:
 		"""
 
 		to_clip = gpu.matrix.get_projection_matrix() @ gpu.matrix.get_model_view_matrix()
+
 		# A placement owns an immutable list. Live brush draws and shots use a fresh painter.
 		if self._pen is None or self._source is not strokes or self._projection != to_clip or self._size != size:
 			self._pen = self._prepare(strokes, to_clip, size)
@@ -145,9 +146,11 @@ class StrokePainter:
 		blend: Any = gpu.state.blend_get()
 		depth: Any = gpu.state.depth_test_get()
 		matrices: Any = gpu.matrix
+
 		try:
 			gpu.state.blend_set("ALPHA")
 			gpu.state.depth_test_set("NONE")
+
 			with matrices.push_pop(), matrices.push_pop_projection():
 				gpu.matrix.load_matrix(Matrix.Identity(4))
 				gpu.matrix.load_projection_matrix(to_pixels)
@@ -170,8 +173,10 @@ class StrokePainter:
 				discs += [(pixel, thickness / 2.0) for pixel in self._round(pixels, thickness / 2.0)]
 
 		pen = SmoothPen(size)
+
 		for thickness, ends in lines.items():
 			pen.add_lines(ends, thickness)
+
 		pen.add_discs(discs)
 		return pen
 

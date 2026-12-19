@@ -92,6 +92,7 @@ class ViewportSnags:
 
 		if self._sight is None:
 			self._sight = SnagSight(self.viewpoint())
+
 		return self._sight
 
 	def badge(self, snag: Snag) -> bool:
@@ -102,14 +103,17 @@ class ViewportSnags:
 
 		if not self.sight().badge(snag):
 			return False
+
 		centre = self.centre(snag)
 		radius = self.BADGE_RADIUS * self.scale
+
 		if (
 			centre is None
 			or not -radius <= centre.x <= self.region.width + radius
 			or not -radius <= centre.y <= self.region.height + radius
 		):
 			return False
+
 		return not self._covered(snag)
 
 	def badges(self) -> list[tuple[Snag, Vector]]:
@@ -152,24 +156,31 @@ class ViewportSnags:
 			self._centres[snag.number] = (
 				None if centre is None else location_3d_to_region_2d(self.region, self._view, centre)
 			)
+
 		return self._centres[snag.number]
 
 	def label(self, snag: Snag, view: int = 0) -> LabelBox | None:
 		"""Fit the label on screen with padding shared by the rendered chip and its hit box."""
 
 		corner = SnagPlacement(snag).corner(self.viewpoint(), view)
+
 		if corner is None:
 			return None
+
 		s = self.scale
 		room = min(320 * s, self.region.width - 44 * s)
+
 		if room <= 0:
 			return None
+
 		text = TextWrap.fit(snag.headline, self.LABEL_SIZE * s, room)
 		width, height = TextWrap.width(text, self.LABEL_SIZE * s) + 31 * s, 26 * s
 		gap = self._LABEL_GAP * s
 		x, y = corner
+
 		if x < -gap or y < -gap:
 			return None
+
 		x = min(x + gap, self.region.width - width - 5 * s)
 		y = min(y + gap, self.region.height - height - 5 * s)
 		return LabelBox(x, y, width, height, text)

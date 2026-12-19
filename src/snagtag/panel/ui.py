@@ -43,8 +43,10 @@ class SNAGTAG_UL_snags(bpy.types.UIList):
 
 		# fake-bpy-module 5.1 does not know the add-on's scene properties
 		scene: Any = context.scene if context else None
+
 		if scene is None:
 			return [], []
+
 		panel = scene.snagtag_panel
 		shows = SnagFilter(panel.filter, panel.query).shows
 		flags = [self.bitflag_filter_item if shows(item) else 0 for item in getattr(data, property)]
@@ -57,6 +59,7 @@ def _draw_tools(layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
 	tools = layout.row()
 	tools.scale_y = 1.14
 	tools.operator_context = "INVOKE_REGION_WIN"
+
 	if PendingSnag.active():
 		tools.operator("snagtag.finish", text="Finish", icon="CHECKMARK")
 		tools.operator("snagtag.undo_stroke", text="", icon="LOOP_BACK")
@@ -74,6 +77,7 @@ def _draw_tools(layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
 		depress=bool(active and active.idname == PendingSnag.TOOL),
 	).name = PendingSnag.TOOL
 	screen: Any = context.screen
+
 	if screen is not None:
 		icon: Any = "HIDE_OFF" if screen.snagtag_show else "HIDE_ON"
 		tools.prop(screen, "snagtag_show", text="", icon=icon, toggle=True)
@@ -91,11 +95,14 @@ def _draw_snags(layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
 	panel = scene.snagtag_panel
 	snags = scene.snagtag.snags
 	sidebar = context.area is not None and context.area.type == "VIEW_3D"
+
 	if sidebar:
 		_draw_tools(layout, context)
+
 	if not snags:
 		if not sidebar:
 			layout.label(text="No snags yet")
+
 		return
 
 	preferences = context.preferences
@@ -108,6 +115,7 @@ def _draw_snags(layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
 
 	visible = SnagFilter(panel.filter, panel.query)
 	count = sum(1 for _ in islice(filter(visible.shows, snags), 6))
+
 	if not count:
 		layout.label(text="No matching snags" if panel.query else "No snags in this filter", icon="INFO")
 		return

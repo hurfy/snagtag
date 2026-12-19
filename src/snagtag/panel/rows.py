@@ -47,23 +47,30 @@ class SnagFilter:
 
 		if not self._accepts(snag.status):
 			return False
+
 		query = self._query
+
 		if not query or query in str(snag.number) or query == f"#{snag.number}":
 			return True
+
 		if isinstance(snag, SnagData) and query in snag.title.casefold():
 			return True
+
 		return any(query in entry.text.casefold() for entry in snag.thread)
 
 	def nearest(self, snags: Any, index: int) -> int:
 		"""Keep the selected row when visible, otherwise prefer the next match, then the previous."""
 
 		index = min(max(0, index), len(snags))
+
 		for i in range(index, len(snags)):
 			if self.shows(snags[i]):
 				return i
+
 		for i in range(index - 1, -1, -1):
 			if self.shows(snags[i]):
 				return i
+
 		return 0
 
 
@@ -87,6 +94,7 @@ class SnagRow:
 	def __init__(self, snag: Snag | SnagData) -> None:
 		self.number = snag.number
 		self.status = Status(snag.status)
+
 		if isinstance(snag, Snag):
 			self.gist = snag.gist
 			self.orphan = snag.orphan

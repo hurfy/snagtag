@@ -21,6 +21,7 @@ def test_scrollable_chat_paints_inside_its_bounds_and_restores_blending(text) ->
 	window = ChatWindow(snag, draft, 1, (width, height), scroll=40)
 	window.pointed = window.buttons[0].centre
 	offscreen = gpu.types.GPUOffScreen(width, height)
+
 	try:
 		with offscreen.bind(), gpu.matrix.push_pop(), gpu.matrix.push_pop_projection():
 			target = gpu.state.active_framebuffer_get()
@@ -32,10 +33,13 @@ def test_scrollable_chat_paints_inside_its_bounds_and_restores_blending(text) ->
 			mode = gpu.state.blend_get()
 			scissor = tuple(gpu.state.scissor_get())
 			window.paint()
+
 			assert gpu.state.blend_get() == mode
 			assert tuple(gpu.state.scissor_get()) == scissor
+
 			send = next(button for button in window.buttons if button.name == "send")
 			r, g, b, a = target.read_color(int(send.low.x + 6), int(send.centre.y), 1, 1, 4, 0, "FLOAT")[0][0]
+
 			assert b > 0.8 and b > g > r and a > 0.98
 			assert target.read_color(5, 5, 1, 1, 4, 0, "FLOAT")[0][0][3] == 0
 			assert target.read_color(int(window.left + 8), int(window.high.y - 16), 1, 1, 4, 0, "FLOAT")[0][0][3] > 0.9

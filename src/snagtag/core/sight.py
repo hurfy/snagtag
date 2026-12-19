@@ -37,9 +37,12 @@ class SnagSight:
 
 		if not self._view.local_view:
 			return True
+
 		isolated = isolated_names(self._view.local_view)
+
 		if snag.objects:
 			return not isolated.isdisjoint(snag.objects)
+
 		return any(not isolated.isdisjoint(view.local_view) for view in snag.views)
 
 

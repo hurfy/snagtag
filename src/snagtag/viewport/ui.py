@@ -130,6 +130,7 @@ class Canvas:
 		"""Draw one antialiased rounded rectangle in pixels, optionally with an inset border."""
 
 		w, h = (high.x - low.x) / 2, (high.y - low.y) / 2
+
 		if w <= 0 or h <= 0:
 			return
 
@@ -157,8 +158,10 @@ class Canvas:
 		"""Draw once on whole pixels for crisp type even at fractional UI scales."""
 
 		pixels = size * self.scale
+
 		if centre:
 			x -= TextWrap.width(text, pixels) / 2
+
 		blf.size(0, pixels)
 		blf.color(0, *colour)
 		blf.position(0, round(x), round(y - 0.35 * pixels), 0)

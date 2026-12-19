@@ -20,6 +20,7 @@ def test_closed_snags_are_skipped_before_requesting_the_viewpoint(make_snag) -> 
 	make_snag("Done")
 	snagtag.update(1, status="closed")
 	store = SnagStore()
+
 	assert store.shown(bpy.context.scene) == []
 	assert store.load(1).gist == "Done"
 
@@ -29,12 +30,17 @@ def test_repeated_draw_passes_share_the_isolated_objects_until_a_change() -> Non
 	obj = SimpleNamespace(name="Box", local_view_get=lambda space: reads.append(True) or True)
 	layer = SimpleNamespace(objects=[obj], as_pointer=lambda: 10)
 	space = SimpleNamespace(local_view=SimpleNamespace(as_pointer=lambda: 21), as_pointer=lambda: 20)
+
 	for _ in range(4):
 		assert ViewpointReader(space, None)._isolated(layer) == ("Box",)
+
 	assert len(reads) == 1
+
 	obj.name = "Renamed"
 	CoverMemory.forget()
+
 	assert ViewpointReader(space, None)._isolated(layer) == ("Renamed",)
+
 	space.local_view = None
 	assert ViewpointReader(space, None)._isolated(layer) == ()
 
@@ -53,18 +59,22 @@ def test_an_orbit_queued_after_enter_preserves_the_new_chat() -> None:
 		window=lambda context: window,
 	)
 	operator._click = lambda *args: SNAGTAG_OT_chat._click(operator, *args)
+
 	for value in ("PRESS", "RELEASE"):
 		event = SimpleNamespace(type="MIDDLEMOUSE", value=value, mouse_x=440, mouse_y=400)
 		assert "PASS_THROUGH" in SNAGTAG_OT_chat.modal(operator, None, event)
+
 	assert not closed
 
 
 def test_many_points_on_isolated_geometry_do_not_cast_per_point_against_the_scene(plane, top_view) -> None:
 	mesh = plane.data
+
 	for i in range(270):
 		part = bpy.data.objects.new("Part", mesh)
 		part.location.x = 100 + i
 		bpy.context.scene.collection.objects.link(part)
+
 	bpy.context.view_layer.update()
 	view = top_view(local_view=tuple(obj.name for obj in bpy.context.scene.objects))
 	scene = bpy.context.scene
@@ -78,6 +88,7 @@ def test_many_points_on_isolated_geometry_do_not_cast_per_point_against_the_scen
 	draw.add_stroke(view, [(98 + i / 32, 50) for i in range(128)])
 	draw.scene = scene
 	snag = draw.finish()
+
 	assert snag.objects == [plane.name]
 	assert len(snag.strokes[0].points) == 128
 	assert snag.viewpoint.local_view == view.local_view
@@ -99,31 +110,40 @@ def test_index_matches_native_rays_after_moves_and_visibility_changes(plane, mon
 	fast = surfaces()
 	native = surfaces()
 	native._use_index = False
+
 	for x in (-0.8, -0.15, 0.0, 0.35, 0.7):
 		start = origin + Vector((x, 0, 0))
 		a, b = fast.hit(start, down), native.hit(start, down)
+
 		assert a[1] == b[1]
 		assert tuple(a[0]) == pytest.approx(tuple(b[0]), abs=1e-5)
+
 	assert fast.hit(origin, down, 5) is None
 	assert fast.hit(origin, down, 9)[1] == box
 	assert surfaces((plane.name,)).hit(origin, down)[1] == plane
+
 	box.display_type = "WIRE"
 	assert surfaces().hit(origin, down)[1] == plane
+
 	box.display_type = "SOLID"
 	box.location.x = 5
 	bpy.context.view_layer.update()
+
 	assert surfaces().hit(origin, down)[1] == plane
 	assert surfaces().hit(Vector((5, 0, 10)), down)[1] == box
 
 
 def test_local_view_storage_tracks_object_renames_for_a_large_selection(plane, top_view) -> None:
 	objects = [plane]
+
 	for _ in range(24):
 		obj = bpy.data.objects.new("Part", None)
 		bpy.context.scene.collection.objects.link(obj)
 		objects.append(obj)
+
 	view = top_view(local_view=tuple(obj.name for obj in objects))
 	store = SnagStore()
 	snag = store.add(bpy.context.scene, [], [view])
 	plane.name = "Renamed"
+
 	assert store.load(snag.number).viewpoint.local_view == ("Renamed", *view.local_view[1:])

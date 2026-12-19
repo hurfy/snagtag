@@ -21,6 +21,7 @@ class EraserBrush:
 		extent = Vector((radius, radius))
 		dashes = max(4, round(math.tau * radius / self.DASH))
 		before: Any = gpu.state.blend_get()
+
 		try:
 			Canvas(1.0).box(centre - extent, centre + extent, radius, self.FILL, self.RIM, dashes=dashes)
 		finally:

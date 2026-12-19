@@ -82,17 +82,20 @@ def test_stored_batches_follow_the_projection_size_and_source_but_keep_fades_che
 	strokes = [([Vector((0.0, 0.0, 0.0))], 8.0)]
 	size = (SIZE, SIZE)
 	offscreen = gpu.types.GPUOffScreen(*size)
+
 	try:
 		with offscreen.bind(), gpu.matrix.push_pop(), gpu.matrix.push_pop_projection():
 			gpu.matrix.load_matrix(Matrix.Identity(4))
 			gpu.matrix.load_projection_matrix(Matrix.Identity(4))
 			target = gpu.state.active_framebuffer_get()
 			mode = gpu.state.blend_get(), gpu.state.depth_test_get()
+
 			for alpha in (1.0, 0.5):
 				target.clear(color=(0.0, 0.0, 0.0, 0.0))
 				painter.paint(strokes, (1, 0, 0, alpha), size)
 				pixel = target.read_color(32, 32, 1, 1, 4, 0, "FLOAT")
 				assert pixel[0][0][0] == pytest.approx(alpha, abs=0.01)
+
 			assert len(created) == 1
 			gpu.matrix.load_matrix(Matrix.Translation((0.5, 0, 0)))
 			target.clear(color=(0.0, 0.0, 0.0, 0.0))

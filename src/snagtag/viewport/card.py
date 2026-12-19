@@ -43,11 +43,13 @@ class BadgeCard:
 
 		snag = self._snag
 		heading = CardLine(f"{snag.number} {snag.status}", 14, StatusPalette.colour(snag.status))
+
 		if not snag.thread:
 			return [heading, CardLine("No messages yet", 12, Theme.MUTED, 8)]
 
 		room = (width - 2 * self._PADDING) * self._scale
 		lines: list[CardLine] = []
+
 		for entry in reversed(snag.thread):
 			if entry.text.strip():
 				wrapped = TextWrap.lines(entry.text.strip(), 12 * self._scale, room)
@@ -56,8 +58,10 @@ class BadgeCard:
 					for _, text in reversed(wrapped[-self._MOST_LINES :])
 					if text.strip()
 				)
+
 			ink = Theme.ink(entry.status) if entry.status else Theme.MUTED
 			lines.append(CardLine(entry.byline, 11, ink, 9, entry))
+
 			if len(lines) >= self._MOST_LINES:
 				return [heading, CardLine("…", 11, Theme.MUTED, 5), *reversed(lines[: self._MOST_LINES - 2])]
 
@@ -70,19 +74,25 @@ class BadgeCard:
 		margin = 8 * s
 		width = min(self.WIDTH * s, size[0] - 2 * margin)
 		limit = size[1] - 2 * margin
+
 		if width < 180 * s or limit < 80 * s:
 			return
 
 		lines = [line for line in self.lines(width / s)[1:] if line.entry is None][-5:]
 		height = (50 + sum(line.height for line in lines)) * s
+
 		while lines and height > limit:
 			height -= lines.pop(0).height * s
+
 		x = badge.x + radius + margin
+
 		if x + width > size[0] - margin:
 			x = max(margin, badge.x - radius - margin - width)
+
 		y = max(margin, min(badge.y - height / 2, size[1] - height - margin))
 
 		before: Any = gpu.state.blend_get()
+
 		try:
 			ui = Canvas(s)
 			ui.surface(Vector((x, y)), Vector((x + width, y + height)), 11 * s)
@@ -94,6 +104,7 @@ class BadgeCard:
 			ui.text(title, 14, Theme.TEXT, left, top - 21 * s)
 			ui.status(status, word, left + TextWrap.width(title, 14 * s) + 10 * s, top - 21 * s)
 			top -= 37 * s
+
 			for line in lines:
 				top -= line.height * s
 				ui.text(line.text, line.size, line.colour, left, top + 0.7 * line.size * s)

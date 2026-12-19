@@ -48,6 +48,7 @@ class SeenSurfaces:
 
 		if self._use_index:
 			bounds = MeshBounds.for_layer(self._depsgraph)
+
 			if bounds is not None:
 				return self._nearest(bounds, origin, direction, distance)
 
@@ -83,22 +84,30 @@ class SeenSurfaces:
 			self._targets.clear()
 
 		result = None
+
 		for near, obj in bounds.candidates(origin, direction, distance):
 			if near > distance:
 				break
+
 			if obj not in self._targets:
 				self._targets[obj] = self._target(obj)
+
 			target = self._targets[obj]
+
 			if target is None:
 				continue
+
 			mesh, world, inverse, linear = target
 			found, point, _, _ = mesh.ray_cast(inverse @ origin, (linear @ direction).normalized())
+
 			if found:
 				location = world @ point
 				depth = (location - origin).dot(direction)
+
 				if 0 <= depth <= distance:
 					result = location, obj
 					distance = depth
+
 		return result
 
 	def _target(self, obj: bpy.types.Object) -> _Target | None:
@@ -106,12 +115,15 @@ class SeenSurfaces:
 
 		if not self._shown(obj):
 			return None
+
 		mesh = obj.evaluated_get(self._depsgraph)
 		world = mesh.matrix_world.copy()
+
 		try:
 			inverse = world.inverted()
 		except ValueError:
 			return None
+
 		return mesh, world, inverse, inverse.to_3x3()
 
 	def _shown(self, obj: bpy.types.Object) -> bool:
