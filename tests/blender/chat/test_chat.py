@@ -40,6 +40,25 @@ def test_letters_go_into_the_draft_and_shift_enter_breaks_the_line(make_snag) ->
 	assert session.draft.text == "Gap\nhere"
 
 
+def test_chat_and_panel_send_without_reading_stroke_points(make_snag, monkeypatch) -> None:
+	make_snag("Door")
+	chat = ChatSession(1)
+	panel = bpy.context.scene.snagtag_panel
+
+	def reject_drawing(data):
+		raise AssertionError("A reply should only need the thread")
+
+	with monkeypatch.context() as patch:
+		patch.setattr("snagtag.storage.store.read_strokes", reject_drawing)
+		chat.draft.text = "  Move it  "
+		assert chat.send()
+
+		panel.draft = "To the left"
+		assert not panel.draft
+
+	assert [entry.text for entry in chat.snag.thread] == ["Door", "Move it", "To the left"]
+
+
 def test_enter_sends_and_escape_dismisses(make_snag) -> None:
 	make_snag()
 	session = ChatSession(1)

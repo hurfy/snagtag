@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar
 
-from ..core import Author, ChatDraft, Entry, Snag, SnagError
+from ..core import ChatDraft, Snag, SnagError
 from ..storage import SnagStore
 
 
@@ -119,18 +119,15 @@ class ChatSession:
 	def send(self) -> bool:
 		"""Send the draft to the thread; tell whether there was anything to send."""
 
-		if not self.draft.text.strip():
-			return False
-
-		store, message = SnagStore(), self.draft.text.strip()
 		try:
-			snag = store.load(self.number)
-			snag.change(Author.USER, Entry.now(), message=message)
+			sent = SnagStore().reply(self.number, self.draft.text)
 		except SnagError as error:
 			self.notice = str(error)
 			return False
 
-		store.save(snag)
+		if not sent:
+			return False
+
 		self.draft.take()
 		self.scroll, self.notice = 0.0, ""
 		return True

@@ -5,7 +5,7 @@ from typing import Any
 import bpy
 from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 
-from ..core import Author, Entry, SnagError, Status
+from ..core import SnagError, Status
 from ..storage import SnagStore
 from ..viewport import ViewportJump
 from .rows import SnagFilter
@@ -17,25 +17,21 @@ def _send_draft(panel: "SnagPanelData", context: bpy.types.Context) -> None:
 	scene = context.scene
 	# fake-bpy-module 5.1 does not know the add-on's scene properties
 	snags: Any = scene.snagtag.snags if scene else []  # type: ignore[attr-defined]
-	message = panel.draft.strip()
 
-	if not message or not 0 <= panel.active_index < len(snags):
+	if not 0 <= panel.active_index < len(snags):
 		return
 
 	if not SnagFilter(panel.filter, panel.query).shows(snags[panel.active_index]):
 		return
 
-	store = SnagStore()
-
 	try:
-		snag = store.load(snags[panel.active_index].number)
-		snag.change(Author.USER, Entry.now(), None, message)
+		sent = SnagStore().reply(snags[panel.active_index].number, panel.draft)
 	except SnagError:
 		return
 
-	store.save(snag)
-	# Written as an item, the field empties without sending again
-	panel["draft"] = ""
+	if sent:
+		# Writing the property directly avoids sending again.
+		panel["draft"] = ""
 
 
 def _jump_to_row(panel: "SnagPanelData", context: bpy.types.Context) -> None:

@@ -5,9 +5,10 @@ from typing import Any, ClassVar
 
 import bpy
 
-from ..core import Author, Entry, Perspective, Snag, SnagCopy, SnagError, Status, Stroke, Viewpoint
+from ..core import Author, Entry, Snag, SnagCopy, SnagError, Status, Stroke, Viewpoint
 from ..core.view import Matrix4
-from .data import SceneSnagsData, SnagData, SnagObjectData, SnagViewData
+from .data import SceneSnagsData, SnagData, SnagObjectData
+from .drawing import read_strokes, read_views, write_drawing
 
 
 class SnagStore:
@@ -81,10 +82,7 @@ class SnagStore:
 		data.number = number
 		data.status = Status.OPEN.value
 
-		for obj in objects:
-			self._link(data.objects.add(), obj)
-
-		self._write_drawing(data, views, strokes, anchor)
+		self._replace_drawing(data, objects, views, strokes, anchor)
 		return self._snag(scene, data)
 
 	def relocate(
@@ -113,18 +111,7 @@ class SnagStore:
 
 		self.forget()
 		scene, data = self._find(number)
-		data.viewpoint.drawn = False
-		data.viewpoint.local_view.clear()
-		data.views.clear()
-		data.objects.clear()
-
-		for obj in objects:
-			self._link(data.objects.add(), obj)
-
-		data.strokes.clear()
-		data.anchor.object = None
-		data.anchor.name = ""
-		self._write_drawing(data, views, strokes, anchor)
+		self._replace_drawing(data, objects, views, strokes, anchor)
 		return self._snag(scene, data)
 
 	def remember_places(self, moved: set[str] | None = None) -> None:
@@ -190,11 +177,28 @@ class SnagStore:
 		scene, data = self._find(number)
 		return self._snag(scene, data)
 
+	def reply(self, number: int, text: str) -> bool:
+		"""Send a user reply without loading the drawing. Blank drafts stay untouched."""
+
+		message = text.strip()
+
+		if not message:
+			return False
+
+		scene, data = self._find(number)
+		snag = Snag(number, scene.name, status=Status(data.status), thread=self.entries(data))
+		snag.change(Author.USER, Entry.now(), message=message)
+		self._save_thread(scene, data, snag)
+		return True
+
 	def save(self, snag: Snag) -> None:
 		"""Write the status and new thread entries of ``snag`` back to the scene data."""
 
-		self.forget()
 		scene, data = self._find(snag.number)
+		self._save_thread(scene, data, snag)
+
+	def _save_thread(self, scene: bpy.types.Scene, data: SnagData, snag: Snag) -> None:
+		self.forget()
 		previous = Status(data.status)
 		data.status = snag.status.value
 		self._remember(scene, data.anchor)
@@ -213,6 +217,7 @@ class SnagStore:
 			self._write_entry(data.thread.add(), entry)
 
 		panel = getattr(scene, "snagtag_panel", None)
+
 		if panel is not None and previous is not snag.status:
 			panel.status_changed(self._data(scene).snags, snag.number, previous)
 
@@ -254,23 +259,22 @@ class SnagStore:
 		return found[0]
 
 	@classmethod
-	def _write_drawing(
+	def _replace_drawing(
 		cls,
 		data: SnagData,
+		objects: Sequence[bpy.types.Object],
 		views: Sequence[Viewpoint],
 		strokes: Sequence[Stroke],
 		anchor: bpy.types.Object | None,
 	) -> None:
-		for view in views:
-			cls._write_viewpoint(data.views.add(), view)
+		write_drawing(data, views, strokes)
+		data.objects.clear()
 
-		for stroke in strokes:
-			item = data.strokes.add()
-			item.thickness = stroke.thickness
-			item.view = stroke.view
+		for obj in objects:
+			cls._link(data.objects.add(), obj)
 
-			for point in stroke.points:
-				item.points.add().co = point
+		data.anchor.object = None
+		data.anchor.name = ""
 
 		if anchor is not None:
 			cls._link(data.anchor, anchor)
@@ -297,36 +301,6 @@ class SnagStore:
 		matrix = obj.matrix_world
 		return tuple(matrix[row][column] for row in range(4) for column in range(4))
 
-	@classmethod
-	def _write_viewpoint(cls, data: SnagViewData, viewpoint: Viewpoint) -> None:
-		data.drawn = True
-		data.perspective = viewpoint.perspective.value
-		data.location = viewpoint.location
-		data.rotation = viewpoint.rotation
-		data.distance = viewpoint.distance
-		data.lens = viewpoint.lens
-		data.view_matrix = viewpoint.view_matrix
-		data.window_matrix = viewpoint.window_matrix
-		data.size = viewpoint.size
-
-		# fake-bpy-module 5.1 does not type BlendDataObjects as a collection
-		objects: Any = bpy.data.objects
-
-		# Looking up each name in BlendDataObjects scans the file repeatedly. An isolated
-		# object only needs its reference and fallback name, never an anchor matrix.
-		if len(viewpoint.local_view) > 16:
-			objects = {obj.name: obj for obj in objects}
-
-		for name in viewpoint.local_view:
-			obj = objects.get(name)
-
-			if obj is None:
-				continue
-
-			ref = data.local_view.add()
-			ref.object = obj
-			ref.name = name
-
 	@staticmethod
 	def _scenes() -> list[bpy.types.Scene]:
 		# fake-bpy-module 5.1 does not type BlendDataScenes as a collection
@@ -350,6 +324,7 @@ class SnagStore:
 
 		if data.title and (latest is None or latest > len(data.thread)):
 			thread.insert(0, Entry(Author.USER, thread[0].time if thread else Entry.now(), data.title))
+
 		return thread
 
 	@staticmethod
@@ -360,8 +335,8 @@ class SnagStore:
 			objects=[SnagStore._name(ref) for ref in data.objects],
 			status=Status(data.status),
 			thread=SnagStore.entries(data),
-			views=SnagStore._views(data),
-			strokes=[SnagStore._stroke(stroke) for stroke in data.strokes],
+			views=read_views(data),
+			strokes=read_strokes(data),
 			anchor=SnagStore._name(data.anchor) if data.anchor.name else None,
 			orphan=SnagStore.orphan(scene, data.anchor),
 			anchor_matrix=SnagStore._anchor_matrix(data.anchor),
@@ -381,33 +356,3 @@ class SnagStore:
 	@staticmethod
 	def _name(ref: SnagObjectData) -> str:
 		return ref.object.name if ref.object else ref.name
-
-	@staticmethod
-	def _views(data: SnagData) -> list[Viewpoint]:
-		if data.views:
-			return [SnagStore._viewpoint(view) for view in data.views]
-
-		return [SnagStore._viewpoint(data.viewpoint)] if data.viewpoint.drawn else []
-
-	@staticmethod
-	def _viewpoint(data: SnagViewData) -> Viewpoint:
-		x, y, z = data.location
-		w, i, j, k = data.rotation
-		width, height = data.size
-
-		return Viewpoint(
-			perspective=Perspective(data.perspective),
-			location=(x, y, z),
-			rotation=(w, i, j, k),
-			distance=data.distance,
-			lens=data.lens,
-			view_matrix=tuple(data.view_matrix),
-			window_matrix=tuple(data.window_matrix),
-			size=(width, height),
-			# Deleted members cannot be restored by a jump and would prevent a match.
-			local_view=tuple(obj.name for ref in data.local_view if (obj := ref.object) is not None),
-		)
-
-	@staticmethod
-	def _stroke(data: Any) -> Stroke:
-		return Stroke(tuple((x, y, z) for x, y, z in (point.co for point in data.points)), data.thickness, data.view)
