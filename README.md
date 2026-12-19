@@ -20,10 +20,10 @@ Circle a misplaced hinge or a texture seam in the 3D View. Snagtag saves your st
 viewpoints and conversation together in the `.blend` file.
 
 > [!IMPORTANT]
-> **Agent reviews require [Blender Lab MCP](https://www.blender.org/lab/mcp-server/).**
-> You can draw and save snags locally. Your agent uses MCP to inspect your saved views and reply in Blender.
+> Your agent works through [Blender Lab MCP](https://www.blender.org/lab/mcp-server/).
+> **Send** saves your message in Blender. To start a review, ask the agent in its own chat to check and fix your snags.
 
-![A reviewer circles a radio knob in Blender. The agent turns it orange and replies in the same thread.](docs/snagtag.gif)
+![A reviewer holds Ctrl and drags to erase a circle, marks the right knob from two angles, then presses Enter to open the chat. The agent turns the knob orange.](docs/snagtag.gif)
 
 ## Setup
 
@@ -35,11 +35,13 @@ viewpoints and conversation together in the `.blend` file.
 
 ## Review a scene
 
-1. **Draw.** Press <kbd>N</kbd> in the 3D View and choose **Snagtag → Draw**. Orbit and draw again to add another view.
-2. **Describe the fix.** Press <kbd>Enter</kbd> to open the chat. Type your message and press <kbd>Enter</kbd> to send.
-3. **Ask your agent** in its own chat. Sending a message in Blender updates the thread without notifying the agent.
+1. **Draw.** Select **Snag** in the toolbar or **Snagtag → Draw** in the sidebar (<kbd>N</kbd>).
+   Circle a detail. Hold <kbd>Ctrl</kbd> and drag to erase. Orbit and draw again to add another view.
+2. **Describe the fix.** Press <kbd>Enter</kbd> to open the chat. Type your message and click **Send** or press <kbd>Enter</kbd> again.
+3. **Ask your agent to fix the snags.** Paste this prompt into your agent’s chat.
 
-   > Use Blender MCP to check the open file. Import `snagtag`, read `snagtag.help()`, then review each open snag and reply in its thread.
+   > Use Blender Lab MCP to review the current scene. Import `snagtag` and read `snagtag.help()`.
+   > Check each open snag’s saved views and messages, fix the issue in Blender, then reply in the thread and close the snag.
 
 Click a badge to return to the saved view. Right-click it to reply. Once the agent closes a snag,
 a new message in **Archive** reopens it.
