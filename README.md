@@ -17,27 +17,34 @@
 
 ## Introduction
 
-Circle a misplaced hinge, a missing handle or a texture seam right in the 3D View.
-Snagtag saves your strokes, viewpoints and conversation together in the `.blend` file.
-Your agent can inspect the same detail from every angle you marked.
+Circle a misplaced hinge or a texture seam in the 3D View. Snagtag saves your strokes,
+viewpoints and conversation together in the `.blend` file.
+
+> [!IMPORTANT]
+> **Agent reviews require [Blender Lab MCP](https://www.blender.org/lab/mcp-server/).**
+> You can draw and save snags locally. Your agent uses MCP to inspect your saved views and reply in Blender.
 
 ![A reviewer circles a radio knob in Blender. The agent turns it orange and replies in the same thread.](docs/snagtag.gif)
 
-## Install
+## Setup
 
-Download `snagtag.zip` from [Releases](https://github.com/hurfy/snagtag/releases) or
-[build it from source](docs/development.md#build-the-extension). In Blender, open
-**Preferences → Get Extensions → ▾ → Install from Disk** and select the ZIP.
+1. **Snagtag** — Download `snagtag.zip` from [Releases](https://github.com/hurfy/snagtag/releases) or
+   [build it from source](docs/development.md#build-the-extension). In Blender 5.1+, select the ZIP under
+   **Preferences → Get Extensions → ▾ → Install from Disk**.
+2. **Blender Lab MCP** — Follow the [official setup guide](https://www.blender.org/lab/mcp-server/) to enable
+   the MCP add-on in Blender and connect your agent to the server.
 
 ## Review a scene
 
 1. **Draw.** Press <kbd>N</kbd> in the 3D View and choose **Snagtag → Draw**. Orbit and draw again to add another view.
 2. **Describe the fix.** Press <kbd>Enter</kbd> to open the chat. Type your message and press <kbd>Enter</kbd> to send.
-3. **Ask your agent** to check Snagtag through [Blender Lab MCP](docs/development.md#agent-access).
+3. **Ask your agent** in its own chat. Sending a message in Blender updates the thread without notifying the agent.
+
+   > Use Blender MCP to check the open file. Import `snagtag`, read `snagtag.help()`, then review each open snag and reply in its thread.
 
 Click a badge to return to the saved view. Right-click it to reply. Once the agent closes a snag,
 a new message in **Archive** reopens it.
 
 ## References
 
-[Development](docs/development.md) · [Specification](docs/spec.md) · [Glossary](GLOSSARY.md) · [Design decisions](docs/adr/)
+[Agent access](docs/development.md#agent-access) · [Development](docs/development.md) · [Specification](docs/spec.md) · [Glossary](GLOSSARY.md) · [Design decisions](docs/adr/)
