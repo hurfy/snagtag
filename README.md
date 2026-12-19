@@ -21,6 +21,8 @@ Circle a misplaced hinge, a missing handle or a texture seam right in the 3D Vie
 Snagtag saves your strokes, viewpoints and conversation together in the `.blend` file.
 Your agent can inspect the same detail from every angle you marked.
 
+![A reviewer circles a radio knob in Blender. The agent turns it orange and replies in the same thread.](docs/snagtag.gif)
+
 ## Install
 
 Download `snagtag.zip` from [Releases](https://github.com/hurfy/snagtag/releases) or
