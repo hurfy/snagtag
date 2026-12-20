@@ -1,4 +1,4 @@
-"""The agent's API, called from ``execute_blender_code`` of the official Blender MCP server.
+"""The agent's API, called through ``execute_blender_code`` in Blender.
 
 Answers are short text by default; refused requests raise ``SnagError`` with a sentence that says what to do.
 """
@@ -17,8 +17,11 @@ from .move import SnagMove, Target
 
 _REFERENCE = """\
 Snagtag: the user's review snags in this file, S1, S2, ... You answer them as the agent.
+MCP connections to this Blender session share threads. Send each reply once.
 
 import snagtag
+print(snagtag.find())  # Print return values so either MCP server can show them.
+
 snagtag.find(status=None, scene=None, limit=20)
 	Snags of a scene: number, status, the first line of the first message, objects, thread length.
 	Default: every status but closed, in the current scene. status: one name or a list.

@@ -19,8 +19,8 @@
 Circle a knob in the 3D Viewport and write “Make it orange.” You can mark the same detail from several angles.
 Snagtag saves those views, drawings and comments together as a **snag** in your `.blend` file.
 
-Through [Blender Lab MCP](https://www.blender.org/lab/mcp-server/), your agent can inspect each marked view,
-edit the scene and reply in Blender.
+Your agent can inspect each marked view, edit the scene and reply in Blender through
+[Blender Lab MCP](https://www.blender.org/lab/mcp-server/) or [MCP for Blender](https://github.com/ahujasid/mcp-for-blender).
 
 > [!IMPORTANT]
 > **Send** saves your message in Blender. To start a review, ask your agent in its own chat to check and fix your snags.
@@ -32,8 +32,10 @@ edit the scene and reply in Blender.
 1. **Snagtag** — Download `snagtag.zip` from [Releases](https://github.com/hurfy/snagtag/releases) or
    [build it from source](docs/development.md#build-the-extension). In Blender 5.1+, select the ZIP under
    **Preferences → Get Extensions → ▾ → Install from Disk**.
-2. **Blender Lab MCP** — Follow the [official setup guide](https://www.blender.org/lab/mcp-server/) to enable
-   the MCP add-on in Blender and connect your agent to the server.
+2. **Connect your agent** — Set up [Blender Lab MCP](https://www.blender.org/lab/mcp-server/),
+   [MCP for Blender](https://github.com/ahujasid/mcp-for-blender#readme) or both. Give each server a distinct
+   name in your MCP client if you use both. Snagtag needs no extra setup.
+   MCP for Blender’s optional Safe Mode blocks `import snagtag`.
 
 ## Review a scene
 
@@ -42,7 +44,7 @@ edit the scene and reply in Blender.
 2. **Describe the fix.** Press <kbd>Enter</kbd> to open the chat. Type your message and click **Send** or press <kbd>Enter</kbd> again.
 3. **Ask your agent to fix the snags.** Paste this prompt into your agent’s chat.
 
-   > Use Blender Lab MCP to review the current scene. Import `snagtag` and read `snagtag.help()`.
+   > Choose a Blender MCP connection to the current scene. Import `snagtag` and run `snagtag.help()`.
    > Check each open snag’s saved views and messages, fix the issue in Blender, then reply in the thread and close the snag.
 
 Click a badge to return to the saved view. Right-click it to reply. Once the agent closes a snag,

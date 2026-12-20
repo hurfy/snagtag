@@ -34,15 +34,26 @@ from `src/snagtag`.
 
 ## Agent access
 
-Connect the agent to Blender Lab MCP. Ask it to run the following Python in the open file through
-`execute_blender_code` when you have snags ready for review.
+[Blender Lab MCP](https://www.blender.org/lab/mcp-server/) and
+[MCP for Blender](https://github.com/ahujasid/mcp-for-blender) both provide `execute_blender_code`.
+Run this read-only check through either server. Both return printed output.
 
 ```python
+import bpy
 import snagtag
 
+print(bpy.data.filepath, bpy.context.scene.name)
 snagtag.help()
 print(snagtag.find())
 ```
+
+If both servers are connected, check the file and scene before editing. Pick one connection for the review.
+After a timeout, read the thread with `print(snagtag.get(1))` using the actual snag number before retrying a reply.
+MCP for Blender’s optional [Safe Mode](https://github.com/ahujasid/mcp-for-blender/blob/main/src/blender_mcp/safe_mode.py)
+does not allow importing Snagtag.
+
+Save the file before calling `print(snagtag.show(1))`. The agent needs access to the returned PNG path
+on the Blender machine to inspect the marked view.
 
 Sending a message updates the thread in the scene. The agent reads it on request.
 See the [specification](spec.md) for status changes, saved views and the Python API.

@@ -2,7 +2,7 @@
 
 Snagtag is a Blender extension for reviewing a scene with an agent. Instead of sending screenshots to a chat, the
 user draws snags right in the 3D viewport, like an inspector who marks defects with bright tape during an apartment
-walkthrough. The agent reads the snags through the official Blender MCP server, fixes the scene and answers in each
+walkthrough. The agent reads the snags through a Blender MCP server, fixes the scene and answers in each
 snag's thread. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 Snagtag knows nothing about any particular project: it works in any scene.
@@ -125,8 +125,9 @@ object or point when the scene changed under it.
 
 ## Agent access
 
-The agent reaches Blender through the official Blender Lab MCP server (`execute_blender_code`) and calls Snagtag's
-Python API from code. See [ADR 0001](adr/0001-official-mcp-and-python-api.md).
+The agent calls Snagtag's Python API through `execute_blender_code` on Blender Lab MCP or MCP for Blender.
+Both can connect to the same Blender session. See [Agent access](development.md#agent-access)
+and [ADR 0001](adr/0001-official-mcp-and-python-api.md).
 
 The API follows Anthropic's guidance on tools for agents: few functions shaped around the work, concise results by
 default with a detailed option, readable ids, errors that say what to do.
