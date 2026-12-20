@@ -18,7 +18,7 @@ class SNAGTAG_OT_delete(bpy.types.Operator):
 	bl_options = {"INTERNAL", "UNDO"}  # noqa: RUF012 - fake-bpy-module declares it on instances
 
 	# The panel's list, as Blender names the row under the mouse
-	LIST_ROW = "snagtag_panel.active_index"
+	LIST_ROW = "snagtag_row"
 
 	snag: IntProperty(  # type: ignore[valid-type]
 		name="Snag",

@@ -1,6 +1,7 @@
 """The Snagtag panel in the Scene tab: which snags its list shows, and the user's answers from it."""
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import bpy
 
@@ -8,7 +9,9 @@ import snagtag
 from snagtag.core import Status, Stroke
 from snagtag.panel import SnagFilter, SnagRow
 from snagtag.panel.operators import SNAGTAG_OT_delete
+from snagtag.panel.ui import _draw_snags
 from snagtag.storage import SnagStore
+from snagtag.viewport import ViewportJump
 
 
 def statuses(*values: Status) -> None:
@@ -38,6 +41,33 @@ def test_the_list_shows_the_snags_still_in_work_and_the_archive_the_closed_ones(
 	assert listed("active") == ["S1", "S2"]
 	assert listed("wip") == ["S2"]
 	assert listed("archive") == ["S3"]
+
+
+def test_list_clicks_use_a_direct_scene_path_even_when_reselecting_the_same_snag(make_snag, monkeypatch) -> None:
+	make_snag("First")
+	make_snag("Second")
+	scene = bpy.context.scene
+	jumps = []
+	monkeypatch.setattr(ViewportJump, "schedule", lambda window, number, area: jumps.append(number))
+	layout = MagicMock()
+	context = SimpleNamespace(scene=scene, area=None, preferences=None, region=None)
+
+	_draw_snags(layout, context)
+	owner, prop = layout.column.return_value.template_list.call_args.args[4:6]
+
+	# Resolving a nested owner on click can walk every object reference in every saved view.
+	assert owner == scene
+	assert prop == SNAGTAG_OT_delete.LIST_ROW
+
+	for _ in range(2):
+		setattr(owner, prop, 1)
+
+	assert jumps == [2, 2]
+	assert scene.snagtag_panel.active_index == 1
+
+	scene.snagtag_panel.query = "First"
+	assert getattr(owner, prop) == 0
+	assert jumps == [2, 2]
 
 
 def test_a_row_shows_the_status_colour_and_marks_an_orphan(plane, top_view) -> None:

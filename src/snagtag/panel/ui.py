@@ -127,8 +127,8 @@ def _draw_snags(layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
 		"",
 		scene.snagtag,
 		"snags",
-		panel,
-		"active_index",
+		scene,
+		"snagtag_row",
 		rows=max(2, count),
 		sort_lock=True,
 	)
