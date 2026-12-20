@@ -1,6 +1,6 @@
 [project]
 name = "snagtag"
-version = "0.1.0"
+version = "0.1.1"
 description = "Review snags drawn in the Blender 3D scene, read and answered by an agent"
 readme = "README.md"
 requires-python = ">=3.13"

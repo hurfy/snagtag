@@ -2,7 +2,7 @@
 
 <div align="center">
   <img src="https://img.shields.io/badge/Blender-5.1%2B-E87D0D?style=for-the-badge&logo=blender&logoColor=white" alt="Blender 5.1+" />
-  <a href="src/snagtag/blender_manifest.toml"><img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="Version 0.1.0" /></a>
+  <a href="src/snagtag/blender_manifest.toml"><img src="https://img.shields.io/badge/version-0.1.1-blue?style=for-the-badge" alt="Version 0.1.1" /></a>
   <a href="https://www.gnu.org/licenses/gpl-3.0.html"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-red?style=for-the-badge" alt="GPL-3.0-or-later" /></a>
 </div>
 
