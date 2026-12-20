@@ -9,19 +9,21 @@
 <br />
 
 <div align="center">
-  📍 Review Blender scenes with your AI agent.
+  📍 Draw directly in Blender to show your AI agent what to fix.
   <br />
   <sub>Built with care by <a href="https://github.com/hurfy">@hurfy</a> &bull; <a href="docs/snagtag.gif">Watch the demo</a></sub>
 </div>
 
 ## Introduction
 
-Circle a misplaced hinge or a texture seam in the 3D View. Snagtag saves your strokes,
-viewpoints and conversation together in the `.blend` file.
+Circle a knob in the 3D Viewport and write “Make it orange.” You can mark the same detail from several angles.
+Snagtag saves those views, drawings and comments together as a **snag** in your `.blend` file.
+
+Through [Blender Lab MCP](https://www.blender.org/lab/mcp-server/), your agent can inspect each marked view,
+edit the scene and reply in Blender.
 
 > [!IMPORTANT]
-> Your agent works through [Blender Lab MCP](https://www.blender.org/lab/mcp-server/).
-> **Send** saves your message in Blender. To start a review, ask the agent in its own chat to check and fix your snags.
+> **Send** saves your message in Blender. To start a review, ask your agent in its own chat to check and fix your snags.
 
 ![A reviewer holds Ctrl and drags to erase a circle, marks the right knob from two angles, then presses Enter to open the chat. The agent turns the knob orange.](docs/snagtag.gif)
 
